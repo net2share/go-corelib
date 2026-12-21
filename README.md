@@ -243,7 +243,9 @@ url := mgr.BuildURL(def, "v1.2.0")           // expand URL pattern
 
 // Download, verify and install. The file is staged in the bin directory and
 // renamed into place: a failure leaves the installed binary untouched, and a
-// running one keeps its old file until it restarts.
+// running one keeps its old file until it restarts. The bin directory must be
+// writable; the new file keeps the old one's permissions (0755 if new) and a
+// symlink in its place is replaced, not followed.
 err := mgr.Download(def, "v1.2.0", func(downloaded, total int64) {
     fmt.Printf("\r%d/%d bytes", downloaded, total)
 })
@@ -284,7 +286,9 @@ fmt.Println(release.TagName)
 // Self-update check
 latest, available, err := binman.CheckSelfUpdate("org/repo", "v1.0.0")
 
-// Perform self-update (verified, atomic binary replacement)
+// Perform self-update (atomic binary replacement, verified when
+// ChecksumURLPattern is set). A symlinked target is resolved and the file it
+// points to is replaced; its directory must be writable.
 err := binman.SelfUpdate(binman.SelfUpdateConfig{
     Repo:               "org/repo",
     URLPattern:         "https://github.com/org/repo/releases/download/{version}/app-{os}-{arch}",
@@ -294,7 +298,9 @@ err := binman.SelfUpdate(binman.SelfUpdateConfig{
 }, "v1.1.0")
 ```
 
-Downloads fail if no data arrives for 60 seconds or a file exceeds 512 MiB. Checksum files may hold one hash, `sha256sum` lines (matched by exact file name) or `.dgst` entries.
+Downloads fail if they make no progress for 60 seconds, or if a file exceeds 512 MiB (1 MiB for checksum files). Staged files a killed process left behind are removed after an hour.
+
+Only SHA-256 checksums are used. A checksum file may hold a single hash, `sha256sum` lines (`hash  file` or `hash *file`), tagged lines (`SHA256 (file) = hash`, `SHA2-256(file)= hash`) or Xray-style `.dgst` entries (`SHA2-256= hash`). Lines are matched by the exact base name of the downloaded file; lines in other algorithms or for other files are skipped.
 
 ## Supported Distributions
 

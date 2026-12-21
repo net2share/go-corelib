@@ -3,6 +3,8 @@ package binman
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,16 +14,27 @@ import (
 	"time"
 )
 
-// release serves files by path; a path ending in "/stall" sends part of a
-// body and then stops.
+// release serves files by path. A path ending in "/stall" sends part of a
+// body and then stops; "/hang" never answers; "/stream" streams files'
+// "/tool" in chunks without a Content-Length.
 func release(t *testing.T, files map[string]string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/stall") {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/stall"):
 			w.Header().Set("Content-Length", "1000")
 			w.Write([]byte("partial"))
 			w.(http.Flusher).Flush()
 			<-r.Context().Done()
+			return
+		case strings.HasSuffix(r.URL.Path, "/hang"):
+			<-r.Context().Done()
+			return
+		case strings.HasSuffix(r.URL.Path, "/stream"):
+			for data := files["/tool"]; len(data) > 0; data = data[min(len(data), 256):] {
+				w.Write([]byte(data[:min(len(data), 256)]))
+				w.(http.Flusher).Flush()
+			}
 			return
 		}
 		body, ok := files[r.URL.Path]
@@ -102,27 +115,37 @@ func TestDownloadFailuresLeaveTheOldBinary(t *testing.T) {
 		"/v2/garbage/tool": "new build",
 		"/v2/garbage/SUMS": "not-a-hash  tool\n",
 	})
-	cases := map[string]BinaryDef{
-		"checksum mismatch":      {URLPattern: srv.URL + "/v2/tool", ChecksumURL: srv.URL + "/v2/SHA256SUMS"},
-		"name only a suffix":     {URLPattern: srv.URL + "/v2/suffix/tool", ChecksumURL: srv.URL + "/v2/suffix/SUMS"},
-		"checksum not a hash":    {URLPattern: srv.URL + "/v2/garbage/tool", ChecksumURL: srv.URL + "/v2/garbage/SUMS"},
-		"missing asset (404)":    {URLPattern: srv.URL + "/v2/missing"},
-		"missing checksum (404)": {URLPattern: srv.URL + "/v2/tool", ChecksumURL: srv.URL + "/v2/none"},
-		"stalled download":       {URLPattern: srv.URL + "/v2/stall"},
+	cases := map[string]struct {
+		def   BinaryDef
+		cause error  // errors.Is target, or nil
+		text  string // in the error message
+	}{
+		"checksum mismatch":      {BinaryDef{URLPattern: srv.URL + "/v2/tool", ChecksumURL: srv.URL + "/v2/SHA256SUMS"}, nil, "checksum mismatch"},
+		"name only a suffix":     {BinaryDef{URLPattern: srv.URL + "/v2/suffix/tool", ChecksumURL: srv.URL + "/v2/suffix/SUMS"}, nil, "no SHA-256 checksum for tool"},
+		"checksum not a hash":    {BinaryDef{URLPattern: srv.URL + "/v2/garbage/tool", ChecksumURL: srv.URL + "/v2/garbage/SUMS"}, nil, "no SHA-256 checksum for tool"},
+		"missing asset (404)":    {BinaryDef{URLPattern: srv.URL + "/v2/missing"}, nil, "404"},
+		"missing checksum (404)": {BinaryDef{URLPattern: srv.URL + "/v2/tool", ChecksumURL: srv.URL + "/v2/none"}, nil, "404"},
+		"stalled download":       {BinaryDef{URLPattern: srv.URL + "/v2/stall"}, errStalled, "no data for"},
+		"no response":            {BinaryDef{URLPattern: srv.URL + "/v2/hang"}, errStalled, "no progress for"},
 	}
 	prev := stallTimeout
 	stallTimeout = 300 * time.Millisecond
 	defer func() { stallTimeout = prev }()
 
-	for name, def := range cases {
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			dest := filepath.Join(dir, "tool")
 			os.WriteFile(dest, []byte("old build"), 0755)
+			def := c.def
 			def.Name = "tool"
 			start := time.Now()
-			if err := NewManager(dir).Download(def, "v2", nil); err == nil {
+			err := NewManager(dir).Download(def, "v2", nil)
+			if err == nil {
 				t.Fatal("Download succeeded")
+			}
+			if c.cause != nil && !errors.Is(err, c.cause) || !strings.Contains(err.Error(), c.text) {
+				t.Errorf("error %q: want cause %v and text %q", err, c.cause, c.text)
 			}
 			if time.Since(start) > 5*time.Second {
 				t.Errorf("took %v", time.Since(start))
@@ -140,14 +163,85 @@ func TestDownloadSizeLimit(t *testing.T) {
 	prev := maxDownloadSize
 	maxDownloadSize = 1024
 	defer func() { maxDownloadSize = prev }()
+	// "/tool" is refused by its Content-Length, "/stream" while reading.
+	for _, p := range []string{"/tool", "/stream"} {
+		t.Run(p, func(t *testing.T) {
+			dir := t.TempDir()
+			err := NewManager(dir).Download(BinaryDef{Name: "tool", URLPattern: srv.URL + p}, "", nil)
+			if !errors.Is(err, errTooLarge) {
+				t.Fatalf("err = %v, want errTooLarge", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "tool")); !os.IsNotExist(err) {
+				t.Error("installed an oversized download")
+			}
+			noTemps(t, dir)
+		})
+	}
+}
+
+// Time the caller spends between reads (a slow disk, a progress callback)
+// is not a stall.
+func TestSlowConsumerIsNotAStall(t *testing.T) {
+	srv := release(t, map[string]string{"/tool": strings.Repeat("x", 1024)})
+	prev := stallTimeout
+	stallTimeout = 100 * time.Millisecond
+	defer func() { stallTimeout = prev }()
+	b, err := fetch(srv.URL+"/stream", maxDownloadSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	buf := make([]byte, 256)
+	total := 0
+	for {
+		time.Sleep(250 * time.Millisecond)
+		n, err := b.Read(buf)
+		total += n
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("after %d bytes: %v", total, err)
+		}
+	}
+	if total != 1024 {
+		t.Errorf("read %d bytes, want 1024", total)
+	}
+}
+
+// A killed download leaves its staged file; the next one removes it once
+// it is old enough not to belong to a download still running.
+func TestStaleTempsAreSwept(t *testing.T) {
+	srv := release(t, map[string]string{"/tool": "build"})
 	dir := t.TempDir()
-	if err := NewManager(dir).Download(BinaryDef{Name: "tool", URLPattern: srv.URL + "/tool"}, "", nil); err == nil {
-		t.Fatal("downloaded more than the limit")
+	old := filepath.Join(dir, ".binman-old")
+	fresh := filepath.Join(dir, ".binman-fresh")
+	for _, p := range []string{old, fresh} {
+		os.WriteFile(p, []byte("partial"), 0600)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "tool")); !os.IsNotExist(err) {
-		t.Error("installed an oversized download")
+	os.Chtimes(old, time.Now().Add(-2*staleAge), time.Now().Add(-2*staleAge))
+	if err := NewManager(dir).Download(BinaryDef{Name: "tool", URLPattern: srv.URL + "/tool"}, "", nil); err != nil {
+		t.Fatal(err)
 	}
-	noTemps(t, dir)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Error("the stale temp file is still there")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Error("a recent temp file (maybe a running download) was removed")
+	}
+}
+
+func TestInstallKeepsPermissions(t *testing.T) {
+	srv := release(t, map[string]string{"/tool": "build"})
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "tool")
+	os.WriteFile(dest, []byte("old"), 0700)
+	if err := NewManager(dir).Download(BinaryDef{Name: "tool", URLPattern: srv.URL + "/tool"}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(dest); fi.Mode().Perm() != 0700 {
+		t.Errorf("mode = %v, want the old 0700", fi.Mode().Perm())
+	}
 }
 
 func TestSelfUpdate(t *testing.T) {
@@ -184,22 +278,46 @@ func TestSelfUpdate(t *testing.T) {
 		t.Error("the symlink was replaced instead of its target")
 	}
 	noTemps(t, dir)
+
+	dangling := filepath.Join(dir, "dangling")
+	os.Symlink(filepath.Join(dir, "missing"), dangling)
+	cfg.TargetPath = dangling
+	if err := SelfUpdate(cfg, "v9"); err == nil || !strings.Contains(err.Error(), "missing file") {
+		t.Errorf("err = %v, want a refusal to replace a dangling symlink", err)
+	}
+	if fi, err := os.Lstat(dangling); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("the dangling symlink was replaced")
+	}
 }
 
 func TestChecksumFormats(t *testing.T) {
 	h := sum("data")
-	for name, file := range map[string]string{
-		"single hash": h + "\n",
-		"sha256sum":   sum("x") + "  a\n" + h + "  tool.tar.xz\n",
-		"binary mode": h + " *tool.tar.xz\n",
-		"dgst":        "MD5= 0123\nSHA2-256= " + h + "\n",
+	sha512 := strings.Repeat("ab", 64)
+	for name, c := range map[string]struct {
+		file string
+		ok   bool
+	}{
+		"single hash":            {h + "\n", true},
+		"sha256sum":              {sum("x") + "  a\n" + h + "  tool.tar.xz\n", true},
+		"binary mode and path":   {"# release v2\n" + h + " *./dist/tool.tar.xz\n", true},
+		"dgst":                   {"MD5= 0123\nSHA2-256= " + h + "\nSHA2-512= " + sha512 + "\n", true},
+		"bsd tag":                {"SHA256 (other) = " + sum("x") + "\nSHA256 (tool.tar.xz) = " + h + "\n", true},
+		"openssl dgst":           {"SHA2-256(tool.tar.xz)= " + h + "\n", true},
+		"sha512 line first":      {sha512 + "  tool.tar.xz\n" + h + "  tool.tar.xz\n", true},
+		"bsd tag for other file": {"SHA256 (tool.tar.xz.sig) = " + h + "\n", false},
+		"only sha512":            {"SHA512 (tool.tar.xz) = " + sha512 + "\n", false},
+		"single hash not sha256": {sha512 + "\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			srv := release(t, map[string]string{"/sum": file})
+			srv := release(t, map[string]string{"/sum": c.file})
 			p := filepath.Join(t.TempDir(), "f")
 			os.WriteFile(p, []byte("data"), 0644)
-			if err := fetchAndVerifyChecksum(srv.URL+"/sum", p, "tool.tar.xz"); err != nil {
+			err := fetchAndVerifyChecksum(srv.URL+"/sum", p, "tool.tar.xz")
+			if c.ok && err != nil {
 				t.Error(err)
+			}
+			if !c.ok && (err == nil || !strings.Contains(err.Error(), "no SHA-256 checksum")) {
+				t.Errorf("err = %v, want no SHA-256 checksum found", err)
 			}
 		})
 	}

@@ -1,7 +1,9 @@
 package binman
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -51,10 +53,20 @@ func SelfUpdate(cfg SelfUpdateConfig, newVersion string) error {
 		}
 		target = exe
 	}
-	if resolved, err := filepath.EvalSymlinks(target); err == nil {
+	// Replace the file a symlink points to, not the link. A link to a
+	// missing file is refused rather than replaced by a file.
+	switch resolved, err := filepath.EvalSymlinks(target); {
+	case err == nil:
 		target = resolved
+	case errors.Is(err, fs.ErrNotExist):
+		if fi, lerr := os.Lstat(target); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symlink to a missing file", target)
+		}
+	default:
+		return fmt.Errorf("failed to resolve %s: %w", target, err)
 	}
 
+	sweepStale(filepath.Dir(target))
 	status(fmt.Sprintf("Downloading %s...", newVersion))
 	url := expandURL(cfg.URLPattern, newVersion)
 	tmpPath, err := httpDownload(url, filepath.Dir(target), nil)

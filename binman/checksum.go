@@ -8,12 +8,20 @@ import (
 	"io"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 )
 
-// fetchAndVerifyChecksum downloads a checksum file and verifies the target file.
-// Supports both multi-file checksum files ("hash  filename" lines) and
-// single-hash files (e.g. shadowsocks per-file .sha256).
+// bsdLine matches a tagged checksum line: "SHA256 (file) = hash" (BSD,
+// sha256sum --tag), "SHA2-256(file)= hash" (openssl dgst) or, without a
+// file name, "SHA2-256= hash" (Xray's .dgst files).
+var bsdLine = regexp.MustCompile(`^([A-Za-z0-9-]+) ?(?:\((.*)\))? ?= ?([0-9A-Fa-f]+)$`)
+
+// fetchAndVerifyChecksum downloads a checksum file and verifies the target
+// file against its SHA-256 entry for expectedFilename. Lines in other
+// algorithms or for other files are skipped. Supported formats: a single
+// hash (a per-file .sha256), "hash  file" or "hash *file" lines (sha256sum;
+// the file may be a path), and tagged lines (see bsdLine).
 func fetchAndVerifyChecksum(checksumURL, filePath, expectedFilename string) error {
 	b, err := fetch(checksumURL, maxChecksumSize)
 	if err != nil {
@@ -21,70 +29,51 @@ func fetchAndVerifyChecksum(checksumURL, filePath, expectedFilename string) erro
 	}
 	defer b.Close()
 
-	var expectedHash string
+	expectedHash := ""
 	scanner := bufio.NewScanner(b)
 	lineCount := 0
-
-	for scanner.Scan() {
+	for scanner.Scan() && expectedHash == "" {
 		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		lineCount++
 
-		// Xray .dgst format: "ALGO= hash" (e.g. "SHA2-256= abc123...")
-		if strings.Contains(line, "= ") && !strings.Contains(line, "  ") {
-			parts := strings.SplitN(line, "= ", 2)
-			if len(parts) == 2 {
-				algo := strings.TrimSpace(parts[0])
-				hash := strings.TrimSpace(parts[1])
-				// Prefer SHA2-256 / SHA-256
-				if strings.Contains(strings.ToUpper(algo), "SHA2-256") ||
-					strings.Contains(strings.ToUpper(algo), "SHA-256") ||
-					strings.Contains(strings.ToUpper(algo), "SHA256") {
-					expectedHash = hash
-					break
-				}
-				// Fall back to first hash if no SHA-256 found yet
-				if expectedHash == "" {
-					expectedHash = hash
-				}
-				continue
+		if m := bsdLine.FindStringSubmatch(line); m != nil {
+			algo := strings.ReplaceAll(strings.ToUpper(m[1]), "-", "")
+			named := strings.Contains(line, "(")
+			if (algo == "SHA256" || algo == "SHA2256") && isSHA256(m[3]) && (!named || path.Base(m[2]) == expectedFilename) {
+				expectedHash = m[3]
 			}
+			continue
 		}
 
-		parts := strings.Fields(line)
-		if len(parts) >= 2 {
-			// Standard format: "hash  filename", "hash *filename" (binary
-			// mode) or a path.
-			hash := parts[0]
-			filename := path.Base(strings.TrimPrefix(parts[len(parts)-1], "*"))
-			if filename == expectedFilename {
-				expectedHash = hash
-				break
+		fields := strings.Fields(line)
+		switch {
+		case len(fields) >= 2:
+			name := path.Base(strings.TrimPrefix(fields[len(fields)-1], "*"))
+			if name == expectedFilename && isSHA256(fields[0]) {
+				expectedHash = fields[0]
 			}
-		} else if len(parts) == 1 && lineCount == 1 {
-			// Single-hash file (e.g. per-file .sha256)
-			expectedHash = parts[0]
+		case len(fields) == 1 && lineCount == 1 && isSHA256(fields[0]):
+			expectedHash = fields[0]
 		}
 	}
-
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("failed to parse checksum file: %w", err)
 	}
-
 	if expectedHash == "" {
-		return fmt.Errorf("checksum for %s not found in %s", expectedFilename, checksumURL)
+		return fmt.Errorf("no SHA-256 checksum for %s in %s", expectedFilename, checksumURL)
 	}
-
-	if len(expectedHash) != sha256.Size*2 {
-		return fmt.Errorf("checksum for %s in %s is not a SHA-256 hash", expectedFilename, checksumURL)
-	}
-	if _, err := hex.DecodeString(expectedHash); err != nil {
-		return fmt.Errorf("checksum for %s in %s is not a SHA-256 hash", expectedFilename, checksumURL)
-	}
-
 	return verifyFileSHA256(filePath, expectedHash)
+}
+
+func isSHA256(s string) bool {
+	if len(s) != sha256.Size*2 {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
 }
 
 // verifyFileSHA256 computes the SHA256 of a file and compares it to the expected hash.

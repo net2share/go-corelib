@@ -118,6 +118,7 @@ func (m *Manager) Download(def BinaryDef, version string, fn ProgressFunc) error
 		return fmt.Errorf("failed to create bin directory: %w", err)
 	}
 
+	sweepStale(m.binDir)
 	url := m.BuildURL(def, version)
 
 	tmpPath, err := httpDownload(url, m.binDir, fn)

@@ -2,13 +2,16 @@ package binman
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,29 +21,34 @@ var (
 	maxDownloadSize int64 = 512 << 20
 	// maxChecksumSize caps a checksum file.
 	maxChecksumSize int64 = 1 << 20
-	// stallTimeout fails a download when no data arrives for this long,
-	// including while waiting for the response. There is no overall limit,
-	// so a slow but moving download still completes.
+	// stallTimeout fails a download when it makes no progress for this
+	// long: no step of the connection (dial, TLS, each redirect, response
+	// headers) completes, or no data arrives while reading. There is no
+	// overall limit, so a slow but moving download still completes.
 	stallTimeout = 60 * time.Second
 )
 
 var httpClient = &http.Client{
 	Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   30 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
-		IdleConnTimeout:       90 * time.Second,
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:   true,
+		TLSHandshakeTimeout: 30 * time.Second,
+		IdleConnTimeout:     90 * time.Second,
 	},
 }
 
-var errStalled = errors.New("no data received")
+var (
+	errStalled  = errors.New("download stalled")
+	errTooLarge = errors.New("file too large")
+)
+
+// tempPrefix names binman's staged files, so stale ones can be found.
+const tempPrefix = ".binman-"
 
 // body is a response body that fails when it stalls or exceeds its limit.
 type body struct {
 	io.ReadCloser
-	url    string
 	ctx    context.Context
 	cancel context.CancelFunc
 	timer  *time.Timer
@@ -49,15 +57,31 @@ type body struct {
 	total  int64 // Content-Length, or -1
 }
 
-// fetch GETs url with stall detection and a size limit.
+// fetch GETs url with stall detection and a size limit. Errors name url.
 func fetch(url string, limit int64) (*body, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	timer := time.AfterFunc(stallTimeout, cancel)
 	fail := func(err error) (*body, error) {
 		timer.Stop()
 		cancel()
-		return nil, err
+		return nil, fmt.Errorf("failed to download %s: %w", url, err)
 	}
+
+	// Each completed step of the request restarts the stall timer, until
+	// the response is in; from then on only reads run it.
+	var headersDone atomic.Bool
+	progress := func() {
+		if !headersDone.Load() {
+			timer.Reset(stallTimeout)
+		}
+	}
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		DNSDone:              func(httptrace.DNSDoneInfo) { progress() },
+		ConnectDone:          func(string, string, error) { progress() },
+		TLSHandshakeDone:     func(tls.ConnectionState, error) { progress() },
+		WroteRequest:         func(httptrace.WroteRequestInfo) { progress() },
+		GotFirstResponseByte: progress,
+	})
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -65,34 +89,38 @@ func fetch(url string, limit int64) (*body, error) {
 	}
 	req.Header.Set("User-Agent", "binman")
 	resp, err := httpClient.Do(req)
+	headersDone.Store(true)
 	if err != nil {
 		if ctx.Err() != nil {
-			err = fmt.Errorf("%w for %s", errStalled, stallTimeout)
+			err = fmt.Errorf("%w: no progress for %s", errStalled, stallTimeout)
 		}
-		return fail(fmt.Errorf("failed to download %s: %w", url, err))
+		return fail(err)
 	}
+	// Time spent by the caller between reads does not count as a stall.
+	timer.Stop()
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return fail(fmt.Errorf("download failed with status %s for %s", resp.Status, url))
+		return fail(fmt.Errorf("status %s", resp.Status))
 	}
 	if resp.ContentLength > limit {
 		resp.Body.Close()
-		return fail(fmt.Errorf("%s is %d bytes, more than the %d allowed", url, resp.ContentLength, limit))
+		return fail(fmt.Errorf("%w: %d bytes, more than the %d allowed", errTooLarge, resp.ContentLength, limit))
 	}
-	return &body{ReadCloser: resp.Body, url: url, ctx: ctx, cancel: cancel, timer: timer, limit: limit, total: resp.ContentLength}, nil
+	return &body{ReadCloser: resp.Body, ctx: ctx, cancel: cancel, timer: timer, limit: limit, total: resp.ContentLength}, nil
 }
 
+// Read fails if no data arrives for stallTimeout or the body exceeds its
+// limit.
 func (b *body) Read(p []byte) (int, error) {
+	b.timer.Reset(stallTimeout)
 	n, err := b.ReadCloser.Read(p)
-	if n > 0 {
-		b.timer.Reset(stallTimeout)
-	}
+	b.timer.Stop()
 	b.read += int64(n)
 	if b.read > b.limit {
-		return n, fmt.Errorf("%s is more than the %d bytes allowed", b.url, b.limit)
+		return n, fmt.Errorf("%w: more than the %d bytes allowed", errTooLarge, b.limit)
 	}
 	if err != nil && err != io.EOF && b.ctx.Err() != nil {
-		err = fmt.Errorf("download of %s stopped: %w for %s", b.url, errStalled, stallTimeout)
+		err = fmt.Errorf("%w: no data for %s", errStalled, stallTimeout)
 	}
 	return n, err
 }
@@ -113,7 +141,7 @@ func httpDownload(url, dir string, fn ProgressFunc) (string, error) {
 	}
 	defer b.Close()
 
-	tmpFile, err := os.CreateTemp(dir, ".binman-*")
+	tmpFile, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp file: %w", err)
 	}
@@ -139,11 +167,31 @@ func httpDownload(url, dir string, fn ProgressFunc) (string, error) {
 	return tmpFile.Name(), nil
 }
 
-// installFile makes src executable and renames it over dst, so dst is
-// either the old file or the complete new one, and a running process keeps
-// the old file until it restarts. src must be on dst's filesystem.
+// staleAge is how old a staged file must be before sweepStale removes it;
+// a download still in progress in another process is younger.
+const staleAge = time.Hour
+
+// sweepStale removes staged files that a killed process left in dir.
+func sweepStale(dir string) {
+	matches, _ := filepath.Glob(filepath.Join(dir, tempPrefix+"*"))
+	for _, m := range matches {
+		if fi, err := os.Lstat(m); err == nil && fi.Mode().IsRegular() && time.Since(fi.ModTime()) > staleAge {
+			os.Remove(m)
+		}
+	}
+}
+
+// installFile renames src over dst, so dst is either the old file or the
+// complete new one, and a running process keeps the old file until it
+// restarts. src must be on dst's filesystem. The new file keeps the
+// permissions of the file it replaces (0755 if there is none) but is owned
+// by the current user; a symlink at dst is replaced, not followed.
 func installFile(src, dst string) error {
-	if err := os.Chmod(src, 0755); err != nil {
+	mode := os.FileMode(0755)
+	if fi, err := os.Lstat(dst); err == nil && fi.Mode().IsRegular() {
+		mode = fi.Mode().Perm()
+	}
+	if err := os.Chmod(src, mode); err != nil {
 		return fmt.Errorf("failed to set permissions: %w", err)
 	}
 	if err := os.Rename(src, dst); err != nil {

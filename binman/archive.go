@@ -77,13 +77,13 @@ func extractZip(archivePath, binaryName, dir string) (string, error) {
 // extractTo copies an archive entry to a new temp file in dir, refusing
 // entries larger than maxDownloadSize.
 func extractTo(dir string, r io.Reader) (string, error) {
-	tmpFile, err := os.CreateTemp(dir, ".binman-*")
+	tmpFile, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp file: %w", err)
 	}
 	n, err := io.Copy(tmpFile, io.LimitReader(r, maxDownloadSize+1))
 	if err == nil && n > maxDownloadSize {
-		err = fmt.Errorf("binary is more than the %d bytes allowed", maxDownloadSize)
+		err = fmt.Errorf("%w: more than the %d bytes allowed", errTooLarge, maxDownloadSize)
 	}
 	if err == nil {
 		err = tmpFile.Sync()
