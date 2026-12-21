@@ -66,3 +66,49 @@ func TestPasswordInputShowsOneDotPerCharacter(t *testing.T) {
 		t.Errorf("with the cursor at the start the view is wrong:\n%s", view)
 	}
 }
+
+func TestInputTakesBatchedTextAsText(t *testing.T) {
+	// bubbletea delivers fast typing (or text from a terminal without
+	// bracketed paste) as one key event, which may spell a key name.
+	m := press(newInputModel(InputConfig{}),
+		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("go ")},
+		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("end")},
+		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("enter")},
+	)
+	if got := string(m.value); got != "go endenter" || m.done {
+		t.Errorf("value = %q (done=%v), want %q typed as text", got, m.done, "go endenter")
+	}
+}
+
+func TestInputIgnoresNamedKeysAndControlCharacters(t *testing.T) {
+	m := press(newInputModel(InputConfig{Value: "ab"}),
+		tea.KeyMsg{Type: tea.KeyTab},
+		tea.KeyMsg{Type: tea.KeyShiftTab},
+		tea.KeyMsg{Type: tea.KeyCtrlB},
+		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c\r\nd\t"), Paste: true},
+	)
+	if got := string(m.value); got != "abcd" {
+		t.Errorf("value = %q, want %q", got, "abcd")
+	}
+	m = press(m, tea.KeyMsg{Type: tea.KeyCtrlA}, tea.KeyMsg{Type: tea.KeyRight})
+	if m.cursor != 1 {
+		t.Errorf("cursor after ctrl+a, right = %d, want 1", m.cursor)
+	}
+	m = press(m, tea.KeyMsg{Type: tea.KeyCtrlE})
+	if m.cursor != 4 {
+		t.Errorf("cursor after ctrl+e = %d, want 4", m.cursor)
+	}
+}
+
+func TestInputView(t *testing.T) {
+	m := press(newInputModel(InputConfig{Value: "aéc"}), tea.KeyMsg{Type: tea.KeyLeft}, tea.KeyMsg{Type: tea.KeyLeft})
+	if view := m.View(); !strings.Contains(view, "a█c") {
+		t.Errorf("cursor on the middle character: view lacks %q:\n%s", "a█c", view)
+	}
+	for _, password := range []bool{false, true} {
+		view := newInputModel(InputConfig{Placeholder: "e.g. t1.example.com", Password: password}).View()
+		if !strings.Contains(view, "e.g. t1.example.com") || strings.Contains(view, "█") {
+			t.Errorf("empty value (password=%v) should show the placeholder without a cursor:\n%s", password, view)
+		}
+	}
+}

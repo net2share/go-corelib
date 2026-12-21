@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -393,6 +394,16 @@ func (m inputModel) Init() tea.Cmd {
 func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		// Typed or pasted text is inserted before key names are matched:
+		// bubbletea delivers fast typing as one batch, which may spell a key
+		// name such as "end".
+		if typed := typedRunes(msg); typed != nil {
+			if len(typed) > 0 {
+				m.value = slices.Concat(m.value[:m.cursor], typed, m.value[m.cursor:])
+				m.cursor += len(typed)
+			}
+			return m, nil
+		}
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			m.quitting = true
@@ -421,25 +432,28 @@ func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 		case "end", "ctrl+e":
 			m.cursor = len(m.value)
-		default:
-			var typed []rune
-			switch {
-			case msg.Alt:
-			case msg.Type == tea.KeyRunes:
-				typed = msg.Runes
-			case msg.Type == tea.KeySpace:
-				typed = []rune{' '}
-			}
-			if len(typed) > 0 {
-				m.value = slices.Concat(m.value[:m.cursor], typed, m.value[m.cursor:])
-				m.cursor += len(typed)
-			}
 		}
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
 	}
 	return m, nil
+}
+
+// typedRunes returns the text a key press types: nil if it is not text (a
+// named key, or alt+key), otherwise its runes without control characters, so
+// a pasted line break does not end up in the value.
+func typedRunes(msg tea.KeyMsg) []rune {
+	if msg.Alt {
+		return nil
+	}
+	switch msg.Type {
+	case tea.KeySpace:
+		return []rune{' '}
+	case tea.KeyRunes:
+		return slices.DeleteFunc(slices.Clone(msg.Runes), unicode.IsControl)
+	}
+	return nil
 }
 
 func (m inputModel) View() string {
