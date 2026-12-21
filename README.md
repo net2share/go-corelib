@@ -241,7 +241,9 @@ mgr.IsPlatformSupported(def)                  // check platform constraints
 path, err := mgr.ResolvePath(def)             // env > system paths > binDir
 url := mgr.BuildURL(def, "v1.2.0")           // expand URL pattern
 
-// Download and install
+// Download, verify and install. The file is staged in the bin directory and
+// renamed into place: a failure leaves the installed binary untouched, and a
+// running one keeps its old file until it restarts.
 err := mgr.Download(def, "v1.2.0", func(downloaded, total int64) {
     fmt.Printf("\r%d/%d bytes", downloaded, total)
 })
@@ -282,13 +284,17 @@ fmt.Println(release.TagName)
 // Self-update check
 latest, available, err := binman.CheckSelfUpdate("org/repo", "v1.0.0")
 
-// Perform self-update (atomic binary replacement)
+// Perform self-update (verified, atomic binary replacement)
 err := binman.SelfUpdate(binman.SelfUpdateConfig{
-    Repo:       "org/repo",
-    URLPattern: "https://github.com/org/repo/releases/download/{version}/app-{os}-{arch}",
-    StatusFn:   func(msg string) { fmt.Println(msg) },
+    Repo:               "org/repo",
+    URLPattern:         "https://github.com/org/repo/releases/download/{version}/app-{os}-{arch}",
+    ChecksumURLPattern: "https://github.com/org/repo/releases/download/{version}/app-{os}-{arch}.sha256", // optional
+    TargetPath:         "/usr/local/bin/app", // optional; default is the running executable
+    StatusFn:           func(msg string) { fmt.Println(msg) },
 }, "v1.1.0")
 ```
+
+Downloads fail if no data arrives for 60 seconds or a file exceeds 512 MiB. Checksum files may hold one hash, `sha256sum` lines (matched by exact file name) or `.dgst` entries.
 
 ## Supported Distributions
 

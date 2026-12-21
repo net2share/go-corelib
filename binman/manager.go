@@ -3,6 +3,7 @@ package binman
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -108,11 +109,18 @@ func (m *Manager) EnsureInstalled(def BinaryDef, fn ProgressFunc) (string, error
 	return m.ResolvePath(def)
 }
 
-// Download downloads, verifies, and installs a binary.
+// Download downloads, verifies, and installs a binary. Everything is
+// staged in the bin directory and renamed into place, so a failure leaves
+// the installed binary untouched and a running one keeps working until it
+// is restarted.
 func (m *Manager) Download(def BinaryDef, version string, fn ProgressFunc) error {
+	if err := m.EnsureDir(); err != nil {
+		return fmt.Errorf("failed to create bin directory: %w", err)
+	}
+
 	url := m.BuildURL(def, version)
 
-	tmpPath, err := httpDownload(url, fn)
+	tmpPath, err := httpDownload(url, m.binDir, fn)
 	if err != nil {
 		return err
 	}
@@ -121,7 +129,7 @@ func (m *Manager) Download(def BinaryDef, version string, fn ProgressFunc) error
 	// Verify checksum if configured
 	if def.ChecksumURL != "" {
 		checksumURL := m.buildChecksumURL(def, version)
-		expectedFilename := filepath.Base(url)
+		expectedFilename := path.Base(url)
 		if err := fetchAndVerifyChecksum(checksumURL, tmpPath, expectedFilename); err != nil {
 			return fmt.Errorf("checksum verification failed for %s: %w", def.Name, err)
 		}
@@ -133,9 +141,9 @@ func (m *Manager) Download(def BinaryDef, version string, fn ProgressFunc) error
 		var extractedPath string
 		switch def.GetArchiveType() {
 		case "zip":
-			extractedPath, err = extractZip(tmpPath, def.Name)
+			extractedPath, err = extractZip(tmpPath, def.Name, m.binDir)
 		case "tar.xz":
-			extractedPath, err = extractTarXz(tmpPath, def.Name)
+			extractedPath, err = extractTarXz(tmpPath, def.Name, m.binDir)
 		default:
 			err = fmt.Errorf("unsupported archive type: %s", def.GetArchiveType())
 		}
@@ -146,23 +154,7 @@ func (m *Manager) Download(def BinaryDef, version string, fn ProgressFunc) error
 		installPath = extractedPath
 	}
 
-	// Install to binDir
-	if err := m.EnsureDir(); err != nil {
-		return fmt.Errorf("failed to create bin directory: %w", err)
-	}
-
-	destPath := filepath.Join(m.binDir, def.Name)
-
-	data, err := os.ReadFile(installPath)
-	if err != nil {
-		return fmt.Errorf("failed to read downloaded binary: %w", err)
-	}
-
-	if err := os.WriteFile(destPath, data, 0755); err != nil {
-		return fmt.Errorf("failed to install %s: %w", def.Name, err)
-	}
-
-	return nil
+	return installFile(installPath, filepath.Join(m.binDir, def.Name))
 }
 
 // Remove removes a binary from the managed bin directory.
