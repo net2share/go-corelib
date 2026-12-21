@@ -3,7 +3,9 @@ package tui
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -256,7 +258,7 @@ func (m menuModel) View() string {
 		if opt.Separator {
 			if opt.Label == "" {
 				// Empty separator = divider line
-				b.WriteString(separatorStyle.Render("  " + strings.Repeat("─", 25)) + "\n")
+				b.WriteString(separatorStyle.Render("  "+strings.Repeat("─", 25)) + "\n")
 			} else {
 				// Labeled separator = subtitle
 				b.WriteString("  " + subtitleStyle.Render(opt.Label) + "\n")
@@ -365,11 +367,12 @@ type InputConfig struct {
 	Password    bool   // Hide input
 }
 
-// inputModel is the bubbletea model for text input.
+// inputModel is the bubbletea model for text input. The value is edited as
+// runes, so the cursor moves over characters, not bytes.
 type inputModel struct {
 	config   InputConfig
-	value    string
-	cursor   int
+	value    []rune
+	cursor   int // index into value
 	width    int
 	height   int
 	quitting bool
@@ -379,8 +382,8 @@ type inputModel struct {
 func newInputModel(cfg InputConfig) inputModel {
 	return inputModel{
 		config: cfg,
-		value:  cfg.Value,
-		cursor: len(cfg.Value),
+		value:  []rune(cfg.Value),
+		cursor: len([]rune(cfg.Value)),
 	}
 }
 
@@ -391,6 +394,16 @@ func (m inputModel) Init() tea.Cmd {
 func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		// Typed or pasted text is inserted before key names are matched:
+		// bubbletea delivers fast typing as one batch, which may spell a key
+		// name such as "end".
+		if typed := typedRunes(msg); typed != nil {
+			if len(typed) > 0 {
+				m.value = slices.Concat(m.value[:m.cursor], typed, m.value[m.cursor:])
+				m.cursor += len(typed)
+			}
+			return m, nil
+		}
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			m.quitting = true
@@ -400,12 +413,12 @@ func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "backspace":
 			if m.cursor > 0 {
-				m.value = m.value[:m.cursor-1] + m.value[m.cursor:]
+				m.value = slices.Concat(m.value[:m.cursor-1], m.value[m.cursor:])
 				m.cursor--
 			}
 		case "delete":
 			if m.cursor < len(m.value) {
-				m.value = m.value[:m.cursor] + m.value[m.cursor+1:]
+				m.value = slices.Concat(m.value[:m.cursor], m.value[m.cursor+1:])
 			}
 		case "left":
 			if m.cursor > 0 {
@@ -419,23 +432,28 @@ func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 		case "end", "ctrl+e":
 			m.cursor = len(m.value)
-		default:
-			var s string
-			if msg.Paste {
-				s = string(msg.Runes)
-			} else {
-				s = msg.String()
-			}
-			if len(s) == 1 || msg.Paste {
-				m.value = m.value[:m.cursor] + s + m.value[m.cursor:]
-				m.cursor += len(s)
-			}
 		}
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
 	}
 	return m, nil
+}
+
+// typedRunes returns the text a key press types: nil if it is not text (a
+// named key, or alt+key), otherwise its runes without control characters, so
+// a pasted line break does not end up in the value.
+func typedRunes(msg tea.KeyMsg) []rune {
+	if msg.Alt {
+		return nil
+	}
+	switch msg.Type {
+	case tea.KeySpace:
+		return []rune{' '}
+	case tea.KeyRunes:
+		return slices.DeleteFunc(slices.Clone(msg.Runes), unicode.IsControl)
+	}
+	return nil
 }
 
 func (m inputModel) View() string {
@@ -478,19 +496,20 @@ func (m inputModel) View() string {
 	}
 
 	// Input field
-	displayValue := m.value
-	if m.config.Password && len(m.value) > 0 {
-		displayValue = strings.Repeat("•", len(m.value))
+	shown := m.value
+	if m.config.Password {
+		shown = []rune(strings.Repeat("•", len(m.value)))
 	}
 
-	if displayValue == "" && m.config.Placeholder != "" {
+	var displayValue string
+	if len(shown) == 0 && m.config.Placeholder != "" {
 		displayValue = placeholderStyle.Render(m.config.Placeholder)
 	} else {
 		// Show cursor
-		if m.cursor < len(displayValue) {
-			displayValue = displayValue[:m.cursor] + "█" + displayValue[m.cursor+1:]
+		if m.cursor < len(shown) {
+			displayValue = string(shown[:m.cursor]) + "█" + string(shown[m.cursor+1:])
 		} else {
-			displayValue += "█"
+			displayValue = string(shown) + "█"
 		}
 	}
 
@@ -521,7 +540,7 @@ func RunInput(cfg InputConfig) (string, bool, error) {
 	if result.quitting {
 		return "", false, nil
 	}
-	return result.value, true, nil
+	return string(result.value), true, nil
 }
 
 // SelectConfig configures a selection menu (alias for MenuConfig).
@@ -857,7 +876,7 @@ func (p *Progress) Update(msg string) {
 
 // InfoSection represents a section in the info view.
 type InfoSection struct {
-	Title string   // Section title (optional)
+	Title string    // Section title (optional)
 	Rows  []InfoRow // Key-value rows
 }
 
