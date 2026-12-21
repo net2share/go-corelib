@@ -20,7 +20,7 @@ type GitHubRelease struct {
 func GetLatestRelease(repo string) (*GitHubRelease, error) {
 	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Transport: httpClient.Transport, Timeout: 30 * time.Second}
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
