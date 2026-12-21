@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
 	"regexp"
@@ -18,54 +19,74 @@ import (
 var bsdLine = regexp.MustCompile(`^([A-Za-z0-9-]+) ?(?:\((.*)\))? ?= ?([0-9A-Fa-f]+)$`)
 
 // fetchAndVerifyChecksum downloads a checksum file and verifies the target
-// file against its SHA-256 entry for expectedFilename. Lines in other
-// algorithms or for other files are skipped. Supported formats: a single
-// hash (a per-file .sha256), "hash  file" or "hash *file" lines (sha256sum;
-// the file may be a path), and tagged lines (see bsdLine).
+// file against its SHA-256 entry for expectedFilename. Supported formats: a
+// single hash (a per-file .sha256), "hash  file" or "hash *file" lines
+// (sha256sum; the file may be a path, and may contain spaces), and tagged
+// lines (see bsdLine). An entry for the file by name wins; failing that, an
+// entry with no name, or named "-" or "stdin" (a per-file checksum made
+// from standard input), is used. Lines in other algorithms or for other
+// files are skipped.
 func fetchAndVerifyChecksum(checksumURL, filePath, expectedFilename string) error {
 	b, err := fetch(checksumURL, maxChecksumSize)
 	if err != nil {
-		return fmt.Errorf("failed to fetch checksum: %w", err)
+		return fmt.Errorf("%w: failed to fetch checksum: %w", ErrChecksum, err)
 	}
 	defer b.Close()
 
-	expectedHash := ""
+	named, unnamed := "", ""
+	consider := func(name, hash string) {
+		if !isSHA256(hash) {
+			return
+		}
+		if name != "" {
+			name = path.Base(name)
+		}
+		switch name {
+		case expectedFilename:
+			named = hash
+		case "", "-", "stdin":
+			if unnamed == "" {
+				unnamed = hash
+			}
+		}
+	}
 	scanner := bufio.NewScanner(b)
-	lineCount := 0
-	for scanner.Scan() && expectedHash == "" {
+	for named == "" && scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		lineCount++
-
 		if m := bsdLine.FindStringSubmatch(line); m != nil {
-			algo := strings.ReplaceAll(strings.ToUpper(m[1]), "-", "")
-			named := strings.Contains(line, "(")
-			if (algo == "SHA256" || algo == "SHA2256") && isSHA256(m[3]) && (!named || path.Base(m[2]) == expectedFilename) {
-				expectedHash = m[3]
+			if algo := strings.ReplaceAll(strings.ToUpper(m[1]), "-", ""); algo == "SHA256" || algo == "SHA2256" {
+				consider(m[2], m[3])
 			}
 			continue
 		}
-
-		fields := strings.Fields(line)
-		switch {
-		case len(fields) >= 2:
-			name := path.Base(strings.TrimPrefix(fields[len(fields)-1], "*"))
-			if name == expectedFilename && isSHA256(fields[0]) {
-				expectedHash = fields[0]
-			}
-		case len(fields) == 1 && lineCount == 1 && isSHA256(fields[0]):
-			expectedHash = fields[0]
+		hash, name, _ := strings.Cut(line, " ")
+		consider(strings.TrimPrefix(strings.TrimLeft(name, " "), "*"), hash)
+	}
+	if named == "" {
+		if err := scanner.Err(); err != nil {
+			return fmt.Errorf("%w: failed to read checksum file: %w", ErrChecksum, err)
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("failed to parse checksum file: %w", err)
+	hash := named
+	if hash == "" {
+		hash = unnamed
 	}
-	if expectedHash == "" {
-		return fmt.Errorf("no SHA-256 checksum for %s in %s", expectedFilename, checksumURL)
+	if hash == "" {
+		return fmt.Errorf("%w: no SHA-256 checksum for %s in %s", ErrChecksum, expectedFilename, checksumURL)
 	}
-	return verifyFileSHA256(filePath, expectedHash)
+	return verifyFileSHA256(filePath, hash)
+}
+
+// assetName is the file name a download URL serves, which its checksum
+// entry is matched by.
+func assetName(rawURL string) string {
+	if u, err := url.Parse(rawURL); err == nil {
+		return path.Base(u.Path)
+	}
+	return path.Base(rawURL)
 }
 
 func isSHA256(s string) bool {
@@ -91,7 +112,7 @@ func verifyFileSHA256(filePath, expectedHash string) error {
 
 	actual := hex.EncodeToString(h.Sum(nil))
 	if !strings.EqualFold(actual, expectedHash) {
-		return fmt.Errorf("SHA256 checksum mismatch: expected %s, got %s", expectedHash, actual)
+		return fmt.Errorf("%w: SHA-256 mismatch: expected %s, got %s", ErrChecksum, expectedHash, actual)
 	}
 
 	return nil

@@ -243,9 +243,10 @@ url := mgr.BuildURL(def, "v1.2.0")           // expand URL pattern
 
 // Download, verify and install. The file is staged in the bin directory and
 // renamed into place: a failure leaves the installed binary untouched, and a
-// running one keeps its old file until it restarts. The bin directory must be
-// writable; the new file keeps the old one's permissions (0755 if new) and a
-// symlink in its place is replaced, not followed.
+// running one keeps its old file until it restarts (on Unix). The bin
+// directory must be writable; the new file keeps the old one's permission
+// bits (0755 if new; setuid, setgid and sticky are dropped) and a symlink in
+// its place is replaced, not followed.
 err := mgr.Download(def, "v1.2.0", func(downloaded, total int64) {
     fmt.Printf("\r%d/%d bytes", downloaded, total)
 })
@@ -288,7 +289,8 @@ latest, available, err := binman.CheckSelfUpdate("org/repo", "v1.0.0")
 
 // Perform self-update (atomic binary replacement, verified when
 // ChecksumURLPattern is set). A symlinked target is resolved and the file it
-// points to is replaced; its directory must be writable.
+// points to is replaced (a symlink to a missing file is refused); its
+// directory must be writable.
 err := binman.SelfUpdate(binman.SelfUpdateConfig{
     Repo:               "org/repo",
     URLPattern:         "https://github.com/org/repo/releases/download/{version}/app-{os}-{arch}",
@@ -298,9 +300,9 @@ err := binman.SelfUpdate(binman.SelfUpdateConfig{
 }, "v1.1.0")
 ```
 
-Downloads fail if they make no progress for 60 seconds, or if a file exceeds 512 MiB (1 MiB for checksum files). Staged files a killed process left behind are removed after an hour.
+Downloads fail with `binman.ErrStalled` if they make no progress for 60 seconds, and with `binman.ErrTooLarge` if a file exceeds 512 MiB (1 MiB for checksum files). Release lookups (`GetLatestRelease`, `CheckSelfUpdate`) have a 30-second limit. A staged file left behind by a killed process is removed by the next download into the same directory once it is an hour old.
 
-Only SHA-256 checksums are used. A checksum file may hold a single hash, `sha256sum` lines (`hash  file` or `hash *file`), tagged lines (`SHA256 (file) = hash`, `SHA2-256(file)= hash`) or Xray-style `.dgst` entries (`SHA2-256= hash`). Lines are matched by the exact base name of the downloaded file; lines in other algorithms or for other files are skipped.
+Only SHA-256 checksums are used; a missing or mismatching one fails with `binman.ErrChecksum`. A checksum file may hold a single hash, `sha256sum` lines (`hash  file` or `hash *file`), tagged lines (`SHA256 (file) = hash`, `SHA2-256(file)= hash`) or Xray-style `.dgst` entries (`SHA2-256= hash`). The entry whose file name, without any directory, equals the downloaded file's name is used (the first, if several do); failing that, an entry without a name or made from standard input (`-`, `stdin`). Lines in other algorithms or for other files are skipped.
 
 ## Supported Distributions
 

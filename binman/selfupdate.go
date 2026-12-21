@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -76,8 +75,8 @@ func SelfUpdate(cfg SelfUpdateConfig, newVersion string) error {
 	defer os.Remove(tmpPath)
 
 	if cfg.ChecksumURLPattern != "" {
-		if err := fetchAndVerifyChecksum(expandURL(cfg.ChecksumURLPattern, newVersion), tmpPath, path.Base(url)); err != nil {
-			return fmt.Errorf("checksum verification failed: %w", err)
+		if err := fetchAndVerifyChecksum(expandURL(cfg.ChecksumURLPattern, newVersion), tmpPath, assetName(url)); err != nil {
+			return err
 		}
 	}
 

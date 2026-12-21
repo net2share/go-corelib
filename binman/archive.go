@@ -55,7 +55,7 @@ func extractZip(archivePath, binaryName, dir string) (string, error) {
 	defer r.Close()
 
 	for _, f := range r.File {
-		if f.FileInfo().IsDir() {
+		if !f.Mode().IsRegular() {
 			continue
 		}
 
@@ -83,7 +83,7 @@ func extractTo(dir string, r io.Reader) (string, error) {
 	}
 	n, err := io.Copy(tmpFile, io.LimitReader(r, maxDownloadSize+1))
 	if err == nil && n > maxDownloadSize {
-		err = fmt.Errorf("%w: more than the %d bytes allowed", errTooLarge, maxDownloadSize)
+		err = fmt.Errorf("%w: more than the %d bytes allowed", ErrTooLarge, maxDownloadSize)
 	}
 	if err == nil {
 		err = tmpFile.Sync()

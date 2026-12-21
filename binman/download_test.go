@@ -1,6 +1,9 @@
 package binman
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ulikunitz/xz"
 )
 
 // release serves files by path. A path ending in "/stall" sends part of a
@@ -79,6 +84,7 @@ func TestDownloadReplacesAtomically(t *testing.T) {
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "tool")
 	os.WriteFile(dest, []byte("old build"), 0755)
+	os.Chmod(dest, 0755) // independent of the umask
 
 	// A running binary keeps its file open; it must keep the old contents.
 	running, err := os.Open(dest)
@@ -120,13 +126,13 @@ func TestDownloadFailuresLeaveTheOldBinary(t *testing.T) {
 		cause error  // errors.Is target, or nil
 		text  string // in the error message
 	}{
-		"checksum mismatch":      {BinaryDef{URLPattern: srv.URL + "/v2/tool", ChecksumURL: srv.URL + "/v2/SHA256SUMS"}, nil, "checksum mismatch"},
-		"name only a suffix":     {BinaryDef{URLPattern: srv.URL + "/v2/suffix/tool", ChecksumURL: srv.URL + "/v2/suffix/SUMS"}, nil, "no SHA-256 checksum for tool"},
+		"checksum mismatch":      {BinaryDef{URLPattern: srv.URL + "/v2/tool", ChecksumURL: srv.URL + "/v2/SHA256SUMS"}, ErrChecksum, "SHA-256 mismatch"},
+		"name only a suffix":     {BinaryDef{URLPattern: srv.URL + "/v2/suffix/tool", ChecksumURL: srv.URL + "/v2/suffix/SUMS"}, ErrChecksum, "no SHA-256 checksum for tool"},
 		"checksum not a hash":    {BinaryDef{URLPattern: srv.URL + "/v2/garbage/tool", ChecksumURL: srv.URL + "/v2/garbage/SUMS"}, nil, "no SHA-256 checksum for tool"},
 		"missing asset (404)":    {BinaryDef{URLPattern: srv.URL + "/v2/missing"}, nil, "404"},
 		"missing checksum (404)": {BinaryDef{URLPattern: srv.URL + "/v2/tool", ChecksumURL: srv.URL + "/v2/none"}, nil, "404"},
-		"stalled download":       {BinaryDef{URLPattern: srv.URL + "/v2/stall"}, errStalled, "no data for"},
-		"no response":            {BinaryDef{URLPattern: srv.URL + "/v2/hang"}, errStalled, "no progress for"},
+		"stalled download":       {BinaryDef{URLPattern: srv.URL + "/v2/stall"}, ErrStalled, "no data for"},
+		"no response":            {BinaryDef{URLPattern: srv.URL + "/v2/hang"}, ErrStalled, "no progress for"},
 	}
 	prev := stallTimeout
 	stallTimeout = 300 * time.Millisecond
@@ -168,8 +174,8 @@ func TestDownloadSizeLimit(t *testing.T) {
 		t.Run(p, func(t *testing.T) {
 			dir := t.TempDir()
 			err := NewManager(dir).Download(BinaryDef{Name: "tool", URLPattern: srv.URL + p}, "", nil)
-			if !errors.Is(err, errTooLarge) {
-				t.Fatalf("err = %v, want errTooLarge", err)
+			if !errors.Is(err, ErrTooLarge) {
+				t.Fatalf("err = %v, want ErrTooLarge", err)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "tool")); !os.IsNotExist(err) {
 				t.Error("installed an oversized download")
@@ -236,6 +242,7 @@ func TestInstallKeepsPermissions(t *testing.T) {
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "tool")
 	os.WriteFile(dest, []byte("old"), 0700)
+	os.Chmod(dest, 0700)
 	if err := NewManager(dir).Download(BinaryDef{Name: "tool", URLPattern: srv.URL + "/tool"}, "", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -304,6 +311,12 @@ func TestChecksumFormats(t *testing.T) {
 		"bsd tag":                {"SHA256 (other) = " + sum("x") + "\nSHA256 (tool.tar.xz) = " + h + "\n", true},
 		"openssl dgst":           {"SHA2-256(tool.tar.xz)= " + h + "\n", true},
 		"sha512 line first":      {sha512 + "  tool.tar.xz\n" + h + "  tool.tar.xz\n", true},
+		"crlf":                   {sum("x") + "  a\r\n" + h + "  tool.tar.xz\r\n", true},
+		"name with a space":      {sum("x") + "  debug tool.tar.xz\n" + h + "  tool.tar.xz\n", true},
+		"openssl stdin":          {"SHA2-256(stdin)= " + h + "\n", true},
+		"sha256sum stdin":        {h + "  -\n", true},
+		"named beats unnamed":    {sum("x") + "  -\n" + h + "  tool.tar.xz\n", true},
+		"only a spaced name":     {h + "  my tool.tar.xz\n", false},
 		"bsd tag for other file": {"SHA256 (tool.tar.xz.sig) = " + h + "\n", false},
 		"only sha512":            {"SHA512 (tool.tar.xz) = " + sha512 + "\n", false},
 		"single hash not sha256": {sha512 + "\n", false},
@@ -320,5 +333,148 @@ func TestChecksumFormats(t *testing.T) {
 				t.Errorf("err = %v, want no SHA-256 checksum found", err)
 			}
 		})
+	}
+}
+
+// A server that stalls (or runs on) after the matching line must not fail
+// the verification.
+func TestChecksumStopsAtTheMatch(t *testing.T) {
+	h := sum("data")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(h + "  tool\n"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	prev := stallTimeout
+	stallTimeout = 200 * time.Millisecond
+	defer func() { stallTimeout = prev }()
+	p := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(p, []byte("data"), 0644)
+	if err := fetchAndVerifyChecksum(srv.URL+"/sum", p, "tool"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChecksumFileSizeLimit(t *testing.T) {
+	srv := release(t, map[string]string{"/sum": strings.Repeat("#\n", 2048) + sum("data") + "  tool\n"})
+	prev := maxChecksumSize
+	maxChecksumSize = 1024
+	defer func() { maxChecksumSize = prev }()
+	p := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(p, []byte("data"), 0644)
+	if err := fetchAndVerifyChecksum(srv.URL+"/sum", p, "tool"); !errors.Is(err, ErrTooLarge) || !errors.Is(err, ErrChecksum) {
+		t.Fatalf("err = %v, want ErrTooLarge and ErrChecksum", err)
+	}
+}
+
+func TestChecksumMatchesURLPathOnly(t *testing.T) {
+	if got := assetName("https://example.com/v1/tool-linux-amd64?raw=1"); got != "tool-linux-amd64" {
+		t.Errorf("assetName = %q", got)
+	}
+}
+
+func zipArchive(t *testing.T, entries map[string]string, symlink string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, data := range entries {
+		w, _ := zw.Create(name)
+		w.Write([]byte(data))
+	}
+	if symlink != "" {
+		hdr := &zip.FileHeader{Name: symlink}
+		hdr.SetMode(os.ModeSymlink | 0777)
+		w, _ := zw.CreateHeader(hdr)
+		w.Write([]byte("/etc/passwd"))
+	}
+	zw.Close()
+	return buf.String()
+}
+
+func tarXzArchive(t *testing.T, entries map[string]string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	xw, err := xz.NewWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(xw)
+	for name, data := range entries {
+		tw.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(data)), Typeflag: tar.TypeReg})
+		tw.Write([]byte(data))
+	}
+	tw.Close()
+	xw.Close()
+	return buf.String()
+}
+
+func TestArchiveExtraction(t *testing.T) {
+	srv := release(t, map[string]string{
+		"/ok.zip":     zipArchive(t, map[string]string{"pkg/README": "doc", "pkg/tool": "zip build"}, ""),
+		"/link.zip":   zipArchive(t, nil, "tool"),
+		"/ok.tar.xz":  tarXzArchive(t, map[string]string{"pkg/tool": "tar build"}),
+		"/big.tar.xz": tarXzArchive(t, map[string]string{"tool": strings.Repeat("x", 4096)}),
+	})
+	cases := []struct {
+		file, want string
+		cause      error
+	}{
+		{"/ok.zip", "zip build", nil},
+		{"/ok.tar.xz", "tar build", nil},
+		{"/link.zip", "", nil}, // a symlink entry is not the binary
+		{"/big.tar.xz", "", ErrTooLarge},
+	}
+	for _, c := range cases {
+		t.Run(c.file, func(t *testing.T) {
+			prev := maxDownloadSize
+			if c.cause == ErrTooLarge {
+				maxDownloadSize = 1024 // still fits the compressed archive
+			}
+			defer func() { maxDownloadSize = prev }()
+			dir := t.TempDir()
+			ext := strings.TrimPrefix(filepath.Ext(c.file), ".")
+			if strings.HasSuffix(c.file, ".tar.xz") {
+				ext = "tar.xz"
+			}
+			def := BinaryDef{Name: "tool", URLPattern: srv.URL + c.file, ArchiveType: ext}
+			err := NewManager(dir).Download(def, "", nil)
+			switch {
+			case c.want != "":
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := readFile(t, filepath.Join(dir, "tool")); got != c.want {
+					t.Errorf("installed %q, want %q", got, c.want)
+				}
+			case err == nil:
+				t.Fatal("Download succeeded")
+			case c.cause != nil && !errors.Is(err, c.cause):
+				t.Errorf("err = %v, want %v", err, c.cause)
+			}
+			noTemps(t, dir)
+		})
+	}
+}
+
+// Glob characters in the bin directory's name must not widen the sweep.
+func TestSweepWithPatternCharsInDir(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "bin[1]")
+	sibling := filepath.Join(root, "bin1")
+	os.Mkdir(dir, 0755)
+	os.Mkdir(sibling, 0755)
+	old := time.Now().Add(-2 * staleAge)
+	for _, d := range []string{dir, sibling} {
+		p := filepath.Join(d, ".binman-old")
+		os.WriteFile(p, nil, 0600)
+		os.Chtimes(p, old, old)
+	}
+	sweepStale(dir)
+	if _, err := os.Stat(filepath.Join(dir, ".binman-old")); !os.IsNotExist(err) {
+		t.Error("the stale file in the bin directory was kept")
+	}
+	if _, err := os.Stat(filepath.Join(sibling, ".binman-old")); err != nil {
+		t.Error("a file in another directory was removed")
 	}
 }

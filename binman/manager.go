@@ -3,7 +3,6 @@ package binman
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -130,9 +129,9 @@ func (m *Manager) Download(def BinaryDef, version string, fn ProgressFunc) error
 	// Verify checksum if configured
 	if def.ChecksumURL != "" {
 		checksumURL := m.buildChecksumURL(def, version)
-		expectedFilename := path.Base(url)
+		expectedFilename := assetName(url)
 		if err := fetchAndVerifyChecksum(checksumURL, tmpPath, expectedFilename); err != nil {
-			return fmt.Errorf("checksum verification failed for %s: %w", def.Name, err)
+			return fmt.Errorf("%s: %w", def.Name, err)
 		}
 	}
 
