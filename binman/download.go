@@ -45,8 +45,9 @@ var (
 	ErrStalled = errors.New("download stalled")
 	// ErrTooLarge: the file exceeds its size limit.
 	ErrTooLarge = errors.New("file too large")
-	// ErrChecksum: the checksum file has no SHA-256 entry for the file, or
-	// the file does not match it.
+	// ErrChecksum: the checksum file could not be fetched (also matching
+	// ErrStalled or ErrTooLarge where that is the cause), has no SHA-256
+	// entry for the file, or the file does not match it.
 	ErrChecksum = errors.New("checksum verification failed")
 )
 

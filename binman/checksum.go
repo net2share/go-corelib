@@ -16,7 +16,7 @@ import (
 // bsdLine matches a tagged checksum line: "SHA256 (file) = hash" (BSD,
 // sha256sum --tag), "SHA2-256(file)= hash" (openssl dgst) or, without a
 // file name, "SHA2-256= hash" (Xray's .dgst files).
-var bsdLine = regexp.MustCompile(`^([A-Za-z0-9-]+) ?(?:\((.*)\))? ?= ?([0-9A-Fa-f]+)$`)
+var bsdLine = regexp.MustCompile(`^([A-Za-z0-9-]*) ?(?:\((.*)\))? ?= ?([0-9A-Fa-f]+)$`)
 
 // fetchAndVerifyChecksum downloads a checksum file and verifies the target
 // file against its SHA-256 entry for expectedFilename. Supported formats: a
@@ -57,13 +57,17 @@ func fetchAndVerifyChecksum(checksumURL, filePath, expectedFilename string) erro
 			continue
 		}
 		if m := bsdLine.FindStringSubmatch(line); m != nil {
-			if algo := strings.ReplaceAll(strings.ToUpper(m[1]), "-", ""); algo == "SHA256" || algo == "SHA2256" {
+			// OpenSSL 1.1 omits the algorithm for stdin: "(stdin)= hash".
+			if algo := strings.ReplaceAll(strings.ToUpper(m[1]), "-", ""); algo == "SHA256" || algo == "SHA2256" || algo == "" && m[2] == "stdin" {
 				consider(m[2], m[3])
 			}
 			continue
 		}
-		hash, name, _ := strings.Cut(line, " ")
-		consider(strings.TrimPrefix(strings.TrimLeft(name, " "), "*"), hash)
+		hash, name := line, ""
+		if i := strings.IndexAny(line, " \t"); i >= 0 {
+			hash, name = line[:i], strings.TrimLeft(line[i:], " \t")
+		}
+		consider(strings.TrimPrefix(name, "*"), hash)
 	}
 	if named == "" {
 		if err := scanner.Err(); err != nil {
