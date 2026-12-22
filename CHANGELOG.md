@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.14](https://github.com/net2share/go-corelib/compare/v0.1.13...v0.1.14) (2026-12-22)
+
+
+### Bug Fixes
+
+* **binman:** install atomically and bound downloads ([#29](https://github.com/net2share/go-corelib/issues/29)) ([fabb500](https://github.com/net2share/go-corelib/commit/fabb500bd0c16ba9c5a7ab935151f03e6e04dba3))
+* **binman:** rank pre-releases below their release; test CI on go.mod's Go ([#32](https://github.com/net2share/go-corelib/issues/32)) ([a123718](https://github.com/net2share/go-corelib/commit/a1237181f7e82fb71f3c9d93cfc8d46ef64efc19))
+* **tui:** edit input by character and mask passwords correctly ([#31](https://github.com/net2share/go-corelib/issues/31)) ([84f6ca3](https://github.com/net2share/go-corelib/commit/84f6ca3ac2856a0b921e868c416d8d607ba8f7e4))
+
 ## [0.1.13](https://github.com/net2share/go-corelib/compare/v0.1.12...v0.1.13) (2026-03-09)
 
 
