@@ -103,30 +103,100 @@ func CompareVersions(v1, v2 string) int {
 		return strings.Compare(v1, v2)
 	}
 
-	parts1 := parseVersion(v1)
-	parts2 := parseVersion(v2)
-
-	maxLen := len(parts1)
-	if len(parts2) > maxLen {
-		maxLen = len(parts2)
+	core1, pre1, post1 := splitVersion(v1)
+	core2, pre2, post2 := splitVersion(v2)
+	if c := compareNumbers(parseVersion(core1), parseVersion(core2)); c != 0 {
+		return c
 	}
+	if c := comparePrerelease(pre1, pre2); c != 0 {
+		return c
+	}
+	return cmpInt(post1, post2)
+}
 
-	for i := 0; i < maxLen; i++ {
-		var p1, p2 int
-		if i < len(parts1) {
-			p1 = parts1[i]
+// describePattern matches a `git describe` version: a tag, the number of
+// commits since it, and the commit, as in 1.2.0-3-gabc1234 (or -dirty).
+var describePattern = regexp.MustCompile(`^(.+)-(\d+)-g[0-9a-f]{4,}(-dirty)?$`)
+
+// splitVersion splits v (without its "v") into the release numbers, the
+// semver pre-release (after the first "-") and, for a `git describe`
+// version, the commits after the tag, which make it newer than the tag.
+// Build metadata (after "+") and a "-dirty" suffix are ignored. A version
+// that does not start with a digit is all core, as it was before.
+func splitVersion(v string) (core, pre string, post int) {
+	v, _, _ = strings.Cut(v, "+")
+	if m := describePattern.FindStringSubmatch(v); m != nil {
+		v = m[1]
+		post, _ = strconv.Atoi(m[2])
+	} else {
+		v = strings.TrimSuffix(v, "-dirty")
+	}
+	if v == "" || v[0] < '0' || v[0] > '9' {
+		return v, "", post
+	}
+	core, pre, _ = strings.Cut(v, "-")
+	return core, pre, post
+}
+
+// compareNumbers compares release numbers part by part; a missing part
+// counts as 0.
+func compareNumbers(a, b []int) int {
+	for i := 0; i < len(a) || i < len(b); i++ {
+		var x, y int
+		if i < len(a) {
+			x = a[i]
 		}
-		if i < len(parts2) {
-			p2 = parts2[i]
+		if i < len(b) {
+			y = b[i]
 		}
-		if p1 < p2 {
-			return -1
-		}
-		if p1 > p2 {
-			return 1
+		if c := cmpInt(x, y); c != 0 {
+			return c
 		}
 	}
+	return 0
+}
 
+// comparePrerelease orders semver pre-releases: none ranks above any;
+// otherwise dot-separated identifiers compare in turn, numbers numerically
+// and below words, words in ASCII order, and more identifiers rank higher.
+func comparePrerelease(a, b string) int {
+	switch {
+	case a == b:
+		return 0
+	case a == "":
+		return 1
+	case b == "":
+		return -1
+	}
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		x, xerr := strconv.Atoi(as[i])
+		y, yerr := strconv.Atoi(bs[i])
+		var c int
+		switch {
+		case xerr == nil && yerr == nil:
+			c = cmpInt(x, y)
+		case xerr == nil:
+			c = -1
+		case yerr == nil:
+			c = 1
+		default:
+			c = strings.Compare(as[i], bs[i])
+		}
+		if c != 0 {
+			return c
+		}
+	}
+	return cmpInt(len(as), len(bs))
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
 	return 0
 }
 
