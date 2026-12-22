@@ -36,6 +36,10 @@ func TestCompareVersions(t *testing.T) {
 		{"dev", "v0.1.0", -1},
 		{"", "v0.1.0", -1},
 		{"latest", "dev", 0},
+		// a build from a clone with no tags is the bare commit: a dev build
+		{"1a2b3c4", "v0.7.1", -1},
+		{"9fe1234-dirty", "v0.1.0", -1},
+		{"abcdef0", "dev", 0},
 	} {
 		if got := CompareVersions(c.a, c.b); got != c.want {
 			t.Errorf("CompareVersions(%q, %q) = %d, want %d", c.a, c.b, got, c.want)

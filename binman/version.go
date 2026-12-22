@@ -205,9 +205,16 @@ func IsNewer(current, candidate string) bool {
 	return CompareVersions(current, candidate) < 0
 }
 
+// hashPattern matches what `git describe --always` gives in a clone with no
+// tags: the commit alone.
+var hashPattern = regexp.MustCompile(`^[0-9a-f]{7,40}(-dirty)?$`)
+
 func isDevVersion(v string) bool {
 	switch v {
 	case "dev", "unknown", "latest":
+		return true
+	}
+	if hashPattern.MatchString(v) {
 		return true
 	}
 	for _, c := range v {

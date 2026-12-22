@@ -13,6 +13,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         # The minimum go.mod declares, and the current release.
         go: [go.mod, stable]
@@ -37,10 +38,14 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # These tools need a newer Go than go.mod's (setup-go sets
+      # GOTOOLCHAIN=local), so they run on stable only.
       - name: Staticcheck
+        if: matrix.go == 'stable'
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
       - name: Vulnerabilities
+        if: matrix.go == 'stable'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       - name: Test
