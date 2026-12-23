@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/reflow/wordwrap"
+	"github.com/muesli/reflow/wrap"
 	"github.com/muesli/termenv"
 )
 
@@ -1025,13 +1026,13 @@ func (m infoModel) totalLines() int {
 			} else if row.Key != "" {
 				valueWidth := contentWidth - len(row.Key) - 2 // "key: "
 				if valueWidth > 0 && len(row.Value) > valueWidth {
-					wrapped := wordwrap.String(row.Value, valueWidth)
+					wrapped := wrapText(row.Value, valueWidth)
 					lines += len(strings.Split(wrapped, "\n"))
 				} else {
 					lines++
 				}
 			} else if len(row.Value) > contentWidth {
-				wrapped := wordwrap.String(row.Value, contentWidth)
+				wrapped := wrapText(row.Value, contentWidth)
 				lines += len(strings.Split(wrapped, "\n"))
 			} else {
 				lines++
@@ -1151,7 +1152,7 @@ func (m infoModel) View() string {
 				valueWidth := contentWidth - len(prefix)
 				if valueWidth > 0 && len(row.Value) > valueWidth {
 					// Wrap long values, indent continuation lines
-					wrapped := wordwrap.String(row.Value, valueWidth)
+					wrapped := wrapText(row.Value, valueWidth)
 					wLines := strings.Split(wrapped, "\n")
 					for j, wl := range wLines {
 						if j == 0 {
@@ -1166,7 +1167,7 @@ func (m infoModel) View() string {
 				}
 			} else {
 				// Value-only row — wrap long text
-				wrapped := wordwrap.String(row.Value, contentWidth)
+				wrapped := wrapText(row.Value, contentWidth)
 				for _, wl := range strings.Split(wrapped, "\n") {
 					allLines = append(allLines, valueStyle.Render(wl))
 				}
@@ -1289,6 +1290,12 @@ func (m progressViewModel) waitForMsg() tea.Msg {
 	return msg
 }
 
+// wrapText wraps s at words, and inside a word that is longer than width. The
+// views cut off what does not fit, and wordwrap leaves such words whole.
+func wrapText(s string, width int) string {
+	return wrap.String(wordwrap.String(s, width), width)
+}
+
 // renderLine renders a single progress line with appropriate styling.
 func (m progressViewModel) renderLine(line ProgressLine) string {
 	textStyle := lipgloss.NewStyle().Foreground(Theme.Text)
@@ -1306,7 +1313,7 @@ func (m progressViewModel) renderLine(line ProgressLine) string {
 		if m.vpWidth <= iconWidth {
 			return style.Render(icon + " " + msg)
 		}
-		wrapped := wordwrap.String(msg, m.vpWidth-iconWidth)
+		wrapped := wrapText(msg, m.vpWidth-iconWidth)
 		lines := strings.Split(wrapped, "\n")
 		for i, l := range lines {
 			if i == 0 {
@@ -1332,7 +1339,7 @@ func (m progressViewModel) renderLine(line ProgressLine) string {
 	default:
 		if line.Message != "" {
 			if m.vpWidth > 0 {
-				wrapped := wordwrap.String(line.Message, m.vpWidth)
+				wrapped := wrapText(line.Message, m.vpWidth)
 				return textStyle.Render(wrapped)
 			}
 			return textStyle.Render(line.Message)
