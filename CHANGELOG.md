@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.15](https://github.com/net2share/go-corelib/compare/v0.1.14...v0.1.15) (2026-12-23)
+
+
+### Features
+
+* **binman:** look up the latest release of a major version ([#33](https://github.com/net2share/go-corelib/issues/33)) ([6fe8be1](https://github.com/net2share/go-corelib/commit/6fe8be1e64cca1c9e22dc3767b2c0b2eedf31080))
+
 ## [0.1.14](https://github.com/net2share/go-corelib/compare/v0.1.13...v0.1.14) (2026-12-22)
 
 
