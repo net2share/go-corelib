@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.17](https://github.com/net2share/go-corelib/compare/v0.1.16...v0.1.17) (2026-12-23)
+
+
+### Bug Fixes
+
+* **tui:** wrap long words instead of cutting them off ([#37](https://github.com/net2share/go-corelib/issues/37)) ([9908491](https://github.com/net2share/go-corelib/commit/990849172d73d59e2d43ea98d9e5e1378a6aab49))
+
 ## [0.1.16](https://github.com/net2share/go-corelib/compare/v0.1.15...v0.1.16) (2026-12-23)
 
 
