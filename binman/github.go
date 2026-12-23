@@ -34,43 +34,36 @@ func GetLatestRelease(repo string) (*GitHubRelease, error) {
 // releaseTag matches the tag of a full release, capturing its major version.
 var releaseTag = regexp.MustCompile(`^v?(\d+)\.\d+\.\d+$`)
 
-// GetLatestReleaseOfMajor fetches the latest release of a GitHub repository
-// and the newest one with the given major version, which are the same unless
-// another major version has been released. Drafts, pre-releases and tags that
-// are not plain versions do not count. ofMajor is nil if there is none.
-func GetLatestReleaseOfMajor(repo string, major int) (ofMajor, latest *GitHubRelease, err error) {
-	isOfMajor := func(r *GitHubRelease) bool {
-		m := releaseTag.FindStringSubmatch(r.TagName)
-		if m == nil || r.Draft || r.Prerelease {
-			return false
-		}
-		n, err := strconv.Atoi(m[1])
-		return err == nil && n == major
+// GetLatestReleaseOfMajor returns a GitHub repository's newest release with
+// the given major version, and its newest release overall. Drafts,
+// pre-releases and tags that are not plain versions do not count; either is
+// nil if there is none. The newest is found by version, not by GitHub's
+// "latest" mark, which a patch of an older major version can carry.
+func GetLatestReleaseOfMajor(repo string, major int) (ofMajor, newest *GitHubRelease, err error) {
+	newer := func(r, than *GitHubRelease) bool {
+		return than == nil || CompareVersions(r.TagName, than.TagName) > 0
 	}
-
-	latest, err = GetLatestRelease(repo)
-	if err != nil {
-		return nil, nil, err
-	}
-	if isOfMajor(latest) {
-		return latest, latest, nil
-	}
-
-	// The API does not document an order, so look at every release.
 	for page, more := 1, true; more; page++ {
 		var releases []GitHubRelease
 		more, err = getGitHub(repo, fmt.Sprintf("releases?per_page=100&page=%d", page), &releases)
 		if err != nil {
-			return nil, latest, err
+			return nil, nil, err
 		}
 		for _, r := range releases {
-			if isOfMajor(&r) && (ofMajor == nil || CompareVersions(r.TagName, ofMajor.TagName) > 0) {
+			m := releaseTag.FindStringSubmatch(r.TagName)
+			if m == nil || r.Draft || r.Prerelease {
+				continue
+			}
+			if newer(&r, newest) {
+				newest = &r
+			}
+			if n, err := strconv.Atoi(m[1]); err == nil && n == major && newer(&r, ofMajor) {
 				ofMajor = &r
 			}
 		}
 		more = more && len(releases) > 0
 	}
-	return ofMajor, latest, nil
+	return ofMajor, newest, nil
 }
 
 // getGitHub decodes a GitHub API resource of repo into v, and reports
