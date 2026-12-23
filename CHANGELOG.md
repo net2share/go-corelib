@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.19](https://github.com/net2share/go-corelib/compare/v0.1.18...v0.1.19) (2026-12-23)
+
+
+### Documentation
+
+* add the MIT license ([#41](https://github.com/net2share/go-corelib/issues/41)) ([a6a701b](https://github.com/net2share/go-corelib/commit/a6a701bf9d8ab4994d70ad892b4b43a8024cdc91))
+
 ## [0.1.18](https://github.com/net2share/go-corelib/compare/v0.1.17...v0.1.18) (2026-12-23)
 
 
