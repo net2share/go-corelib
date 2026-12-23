@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.18](https://github.com/net2share/go-corelib/compare/v0.1.17...v0.1.18) (2026-12-23)
+
+
+### Features
+
+* **binman:** check downloads against built-in hashes ([#39](https://github.com/net2share/go-corelib/issues/39)) ([1188501](https://github.com/net2share/go-corelib/commit/118850187e11d0225c63341b32a3b8811e1fc3e5))
+
 ## [0.1.17](https://github.com/net2share/go-corelib/compare/v0.1.16...v0.1.17) (2026-12-23)
 
 
