@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.16](https://github.com/net2share/go-corelib/compare/v0.1.15...v0.1.16) (2026-12-23)
+
+
+### Bug Fixes
+
+* scroll long menus and save the version manifest atomically ([#35](https://github.com/net2share/go-corelib/issues/35)) ([183c81e](https://github.com/net2share/go-corelib/commit/183c81eb97b006d0abeb1e530c42a84c3aed873a))
+
 ## [0.1.15](https://github.com/net2share/go-corelib/compare/v0.1.14...v0.1.15) (2026-12-23)
 
 
