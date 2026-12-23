@@ -64,6 +64,7 @@ func (m *VersionManifest) Save(path string) error {
 		return err
 	}
 	defer os.Remove(tmp.Name()) // no-op after the rename
+	sweepStale(dir)
 	_, err = tmp.Write(data)
 	if err == nil {
 		err = tmp.Chmod(0644)

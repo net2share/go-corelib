@@ -22,6 +22,7 @@ func TestGetLatestReleaseOfMajor(t *testing.T) {
 		pages           []string
 		status          int    // of the last page, if not 200
 		header          string // sent with status, as "Name: value"
+		body            string // sent with status
 		ofMajor, newest string
 		wantErr         string
 	}{
@@ -39,6 +40,7 @@ func TestGetLatestReleaseOfMajor(t *testing.T) {
 		{name: "429 on page 2", pages: []string{rel("v0.8.0"), ""}, status: http.StatusTooManyRequests, wantErr: "rate limit"},
 		{name: "403, none remaining", pages: []string{""}, status: http.StatusForbidden, header: "X-RateLimit-Remaining: 0", wantErr: "rate limit"},
 		{name: "403, retry later", pages: []string{""}, status: http.StatusForbidden, header: "Retry-After: 60", wantErr: "rate limit"},
+		{name: "403, limit in the body", pages: []string{""}, status: http.StatusForbidden, body: `{"message":"You have exceeded a secondary rate limit."}`, wantErr: "rate limit"},
 		{name: "403, refused", pages: []string{""}, status: http.StatusForbidden, header: "X-RateLimit-Remaining: 59", wantErr: "refused"},
 		{name: "500", pages: []string{""}, status: http.StatusInternalServerError, wantErr: "status 500"},
 	}
@@ -58,6 +60,7 @@ func TestGetLatestReleaseOfMajor(t *testing.T) {
 						w.Header().Set(name, value)
 					}
 					w.WriteHeader(tt.status)
+					fmt.Fprint(w, tt.body)
 					return
 				}
 				fmt.Fprintf(w, "[%s]", tt.pages[page-1])
