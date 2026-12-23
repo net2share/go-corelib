@@ -1,6 +1,12 @@
 package binman
 
-import "testing"
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestCompareVersions(t *testing.T) {
 	for _, c := range []struct {
@@ -47,5 +53,33 @@ func TestCompareVersions(t *testing.T) {
 		if got := CompareVersions(c.b, c.a); got != -c.want {
 			t.Errorf("CompareVersions(%q, %q) = %d, want %d", c.b, c.a, got, -c.want)
 		}
+	}
+}
+
+func TestManifestSaveReplacesAtomically(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "versions.json")
+	m := &VersionManifest{Versions: map[string]string{"a": "v1"}}
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	m.SetVersion("a", "v2")
+	if err := m.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	// Whoever had it open still reads the complete old manifest.
+	if data, _ := io.ReadAll(old); !strings.Contains(string(data), "v1") {
+		t.Errorf("the old file was written to: %s", data)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0644 {
+		t.Errorf("mode %v, %v; want 0644", fi.Mode(), err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left behind: %v", entries)
 	}
 }

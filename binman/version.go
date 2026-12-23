@@ -57,7 +57,28 @@ func (m *VersionManifest) Save(path string) error {
 		return err
 	}
 
-	return os.WriteFile(path, data, 0644)
+	// Through a temporary file, so a crash or a full disk leaves the old
+	// manifest rather than a cut-off one.
+	tmp, err := os.CreateTemp(dir, tempPrefix+"*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op after the rename
+	sweepStale(dir)
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Chmod(0644)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // GetVersion returns the installed version for a binary name.

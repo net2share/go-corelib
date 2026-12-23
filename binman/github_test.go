@@ -20,7 +20,9 @@ func TestGetLatestReleaseOfMajor(t *testing.T) {
 		name            string
 		major           int
 		pages           []string
-		status          int // of the last page, if not 200
+		status          int    // of the last page, if not 200
+		header          string // sent with status, as "Name: value"
+		body            string // sent with status
 		ofMajor, newest string
 		wantErr         string
 	}{
@@ -36,7 +38,10 @@ func TestGetLatestReleaseOfMajor(t *testing.T) {
 		{name: "none of the major", pages: []string{rel("v10.0.0")}, major: 1, newest: "v10.0.0"},
 		{name: "no releases", pages: []string{""}},
 		{name: "429 on page 2", pages: []string{rel("v0.8.0"), ""}, status: http.StatusTooManyRequests, wantErr: "rate limit"},
-		{name: "403", pages: []string{""}, status: http.StatusForbidden, wantErr: "rate limit"},
+		{name: "403, none remaining", pages: []string{""}, status: http.StatusForbidden, header: "X-RateLimit-Remaining: 0", wantErr: "rate limit"},
+		{name: "403, retry later", pages: []string{""}, status: http.StatusForbidden, header: "Retry-After: 60", wantErr: "rate limit"},
+		{name: "403, limit in the body", pages: []string{""}, status: http.StatusForbidden, body: `{"message":"You have exceeded a secondary rate limit."}`, wantErr: "rate limit"},
+		{name: "403, refused", pages: []string{""}, status: http.StatusForbidden, header: "X-RateLimit-Remaining: 59", wantErr: "refused"},
 		{name: "500", pages: []string{""}, status: http.StatusInternalServerError, wantErr: "status 500"},
 	}
 	for _, tt := range tests {
@@ -51,7 +56,11 @@ func TestGetLatestReleaseOfMajor(t *testing.T) {
 				if page < len(tt.pages) {
 					w.Header().Set("Link", `<https://example.com/?page=2>; rel="next", <https://example.com/?page=9>; rel="last"`)
 				} else if tt.status != 0 {
+					if name, value, ok := strings.Cut(tt.header, ": "); ok {
+						w.Header().Set(name, value)
+					}
 					w.WriteHeader(tt.status)
+					fmt.Fprint(w, tt.body)
 					return
 				}
 				fmt.Fprintf(w, "[%s]", tt.pages[page-1])

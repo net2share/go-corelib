@@ -1,8 +1,10 @@
 package binman
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -88,7 +90,14 @@ func getGitHub(repo, resource string, v any) (more bool, err error) {
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusForbidden, http.StatusTooManyRequests:
-		return false, fmt.Errorf("GitHub API rate limit exceeded")
+		// Other 403s are a refusal, by GitHub or by a proxy on the way, that
+		// waiting does not solve. GitHub may name a limit only in the body.
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if bytes.Contains(bytes.ToLower(body), []byte("rate limit")) || resp.StatusCode == http.StatusTooManyRequests ||
+			resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" {
+			return false, fmt.Errorf("GitHub API rate limit exceeded")
+		}
+		return false, fmt.Errorf("GitHub API refused the request for %s (status %d)", repo, resp.StatusCode)
 	default:
 		return false, fmt.Errorf("GitHub API returned status %d for %s", resp.StatusCode, repo)
 	}
