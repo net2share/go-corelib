@@ -13,7 +13,7 @@ type BinaryDef struct {
 	Archive       bool                   // true if download is tar.xz (kept for backward compat)
 	ArchiveType   string                 // archive type: "", "tar.xz", "zip" (overrides Archive when set)
 	ChecksumURL   string                 // URL pattern for checksum file (empty = skip)
-	SHA256        map[string]string      // "os/arch" -> SHA-256 of PinnedVersion's download; that version is checked against it, not ChecksumURL
+	SHA256        map[string]string      // "os/arch" -> SHA-256 of PinnedVersion's download (an archive as a whole); that version is checked against it, not ChecksumURL
 	Platforms     map[string][]string    // os -> []arch; nil = all
 	SkipUpdate    bool                   // exclude from update checks
 	ArchMappings  map[string]ArchMapping // custom placeholder -> platform mapping

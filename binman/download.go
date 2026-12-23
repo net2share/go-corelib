@@ -47,7 +47,8 @@ var (
 	ErrTooLarge = errors.New("file too large")
 	// ErrChecksum: the checksum file could not be fetched (also matching
 	// ErrStalled or ErrTooLarge where that is the cause), has no SHA-256
-	// entry for the file, or the file does not match it.
+	// entry for the file, or the file does not match it. Also: the file does
+	// not match BinaryDef.SHA256, or that has no hash for this platform.
 	ErrChecksum = errors.New("checksum verification failed")
 )
 
