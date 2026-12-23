@@ -39,6 +39,7 @@ var releaseTag = regexp.MustCompile(`^v?(\d+)\.\d+\.\d+$`)
 // pre-releases and tags that are not plain versions do not count; either is
 // nil if there is none. The newest is found by version, not by GitHub's
 // "latest" mark, which a patch of an older major version can carry.
+// To withdraw a release, mark it as a pre-release or delete it.
 func GetLatestReleaseOfMajor(repo string, major int) (ofMajor, newest *GitHubRelease, err error) {
 	newer := func(r, than *GitHubRelease) bool {
 		return than == nil || CompareVersions(r.TagName, than.TagName) > 0
