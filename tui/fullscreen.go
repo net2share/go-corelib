@@ -254,42 +254,89 @@ func (m menuModel) View() string {
 		Bold(true)
 
 	// Options
+	rows := make([]string, len(m.config.Options))
 	for i, opt := range m.config.Options {
-		if opt.Separator {
-			if opt.Label == "" {
-				// Empty separator = divider line
-				b.WriteString(separatorStyle.Render("  "+strings.Repeat("─", 25)) + "\n")
-			} else {
-				// Labeled separator = subtitle
-				b.WriteString("  " + subtitleStyle.Render(opt.Label) + "\n")
-			}
-			continue
+		switch {
+		case opt.Separator && opt.Label == "":
+			// Empty separator = divider line
+			rows[i] = separatorStyle.Render("  " + strings.Repeat("─", 25))
+		case opt.Separator:
+			// Labeled separator = subtitle
+			rows[i] = "  " + subtitleStyle.Render(opt.Label)
+		case i == m.cursor:
+			rows[i] = cursorStyle.Render("> ") + selectedStyle.Render(opt.Label)
+		default:
+			rows[i] = "  " + normalStyle.Render(opt.Label)
 		}
-		cursor := "  "
-		style := normalStyle
-		if i == m.cursor {
-			cursor = cursorStyle.Render("> ")
-			style = selectedStyle
-		}
-		b.WriteString(cursor + style.Render(opt.Label) + "\n")
 	}
 
-	// Help
-	b.WriteString(helpStyle.Render("\n↑/↓: navigate • enter: select • q/esc: back"))
-
-	// Create a box with the content left-aligned inside
-	boxWidth := calcBoxWidth(m.width)
-	box := createBoxStyle(boxWidth).Render(b.String())
-
-	// If header is set, render it above the box
-	if m.header != "" {
-		headerStyle := lipgloss.NewStyle().
-			Foreground(Theme.Muted)
-		headerText := headerStyle.Render(m.header)
-		box = headerText + "\n\n" + box
+	boxStyle := createBoxStyle(calcBoxWidth(m.width))
+	help := helpStyle.Render("\n↑/↓: navigate • enter: select • q/esc: back")
+	// render puts the options in the box, with the header, if any, above it.
+	render := func(options string) string {
+		box := boxStyle.Render(b.String() + options + help)
+		if m.header != "" {
+			box = lipgloss.NewStyle().Foreground(Theme.Muted).Render(m.header) + "\n\n" + box
+		}
+		return box
 	}
 
-	return centerWithFooter(box, m.width, m.height)
+	start, end := 0, len(rows)
+	if m.height > 0 {
+		heights := make([]int, len(rows))
+		inner := lipgloss.NewStyle().Width(boxStyle.GetWidth() - boxStyle.GetHorizontalPadding())
+		for i, row := range rows {
+			heights[i] = lipgloss.Height(inner.Render(row)) // long labels wrap
+		}
+		room := m.height - lipgloss.Height(render(""))
+		if renderFooter(m.width) != "" {
+			room -= 2
+		}
+		start, end = visibleRows(heights, m.cursor, room)
+	}
+	var options strings.Builder
+	if start > 0 {
+		options.WriteString(descStyle.Render("  ↑ more above") + "\n")
+	}
+	for _, row := range rows[start:end] {
+		options.WriteString(row + "\n")
+	}
+	if end < len(rows) {
+		options.WriteString(descStyle.Render("  ↓ more below") + "\n")
+	}
+
+	return centerWithFooter(render(options.String()), m.width, m.height)
+}
+
+// visibleRows picks the rows [start, end) around cursor that fit in room
+// lines, given each row's height. If not all fit, it leaves two lines for the
+// marks that say there are more. The cursor's row is always included.
+func visibleRows(heights []int, cursor, room int) (start, end int) {
+	total := 0
+	for _, h := range heights {
+		total += h
+	}
+	if total <= room || cursor < 0 || cursor >= len(heights) {
+		return 0, len(heights)
+	}
+	room -= 2 + heights[cursor]
+	start, end = cursor, cursor+1
+	for {
+		grown := false
+		if end < len(heights) && heights[end] <= room {
+			room -= heights[end]
+			end++
+			grown = true
+		}
+		if start > 0 && heights[start-1] <= room {
+			start--
+			room -= heights[start]
+			grown = true
+		}
+		if !grown {
+			return start, end
+		}
+	}
 }
 
 // RunMenu runs a full-screen menu and returns the selected value.
@@ -1210,17 +1257,19 @@ type progressViewMsg struct {
 
 // progressViewModel is the bubbletea model for progress view using viewport.
 type progressViewModel struct {
-	title      string
-	lines      []ProgressLine
-	done       bool
-	width      int
-	height     int
-	vpWidth    int // viewport width for text wrapping
-	quitting   bool
-	msgCh      chan progressViewMsg
-	viewport   viewport.Model
-	ready      bool
-	autoScroll bool
+	title    string
+	lines    []ProgressLine
+	done     bool
+	width    int
+	height   int
+	vpWidth  int // viewport width for text wrapping
+	quitting bool
+	// askedToClose: a key to close it was pressed before the work was done.
+	askedToClose bool
+	msgCh        chan progressViewMsg
+	viewport     viewport.Model
+	ready        bool
+	autoScroll   bool
 }
 
 func newProgressViewModel(title string, msgCh chan progressViewMsg) progressViewModel {
@@ -1319,6 +1368,7 @@ func (m progressViewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.quitting = true
 				return m, tea.Quit
 			}
+			m.askedToClose = true
 		case "up", "k", "pgup":
 			m.autoScroll = false
 		case "down", "j", "pgdown":
@@ -1464,7 +1514,11 @@ func (m progressViewModel) View() string {
 			b.WriteString(helpStyle.Render("enter/q/esc: close"))
 		}
 	} else {
-		b.WriteString(helpStyle.Render("..."))
+		help := "..."
+		if m.askedToClose {
+			help = "Still working, please wait. This can't be cancelled."
+		}
+		b.WriteString(helpStyle.Render(help))
 	}
 
 	// Create a box with fixed dimensions

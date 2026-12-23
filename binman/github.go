@@ -88,7 +88,13 @@ func getGitHub(repo, resource string, v any) (more bool, err error) {
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusForbidden, http.StatusTooManyRequests:
-		return false, fmt.Errorf("GitHub API rate limit exceeded")
+		// A 403 without these headers is a refusal, by GitHub or by a proxy
+		// on the way, that waiting does not solve.
+		if resp.StatusCode == http.StatusTooManyRequests ||
+			resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" {
+			return false, fmt.Errorf("GitHub API rate limit exceeded")
+		}
+		return false, fmt.Errorf("GitHub API refused the request for %s (status %d)", repo, resp.StatusCode)
 	default:
 		return false, fmt.Errorf("GitHub API returned status %d for %s", resp.StatusCode, repo)
 	}
