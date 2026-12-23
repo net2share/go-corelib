@@ -315,3 +315,7 @@ Only SHA-256 checksums are used; a missing or mismatching one fails with `binman
 - Alpine (apk)
 
 Distributions with `ID_LIKE` matching the above are also supported.
+
+## License
+
+[MIT](LICENSE)
