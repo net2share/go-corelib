@@ -126,8 +126,18 @@ func (m *Manager) Download(def BinaryDef, version string, fn ProgressFunc) error
 	}
 	defer os.Remove(tmpPath)
 
-	// Verify checksum if configured
-	if def.ChecksumURL != "" {
+	// Verify checksum if configured. A hash built into the program also
+	// catches a release whose files and checksums were both replaced.
+	if def.SHA256 != nil && version == def.PinnedVersion {
+		platform := runtime.GOOS + "/" + runtime.GOARCH
+		hash, ok := def.SHA256[platform]
+		if !ok {
+			return fmt.Errorf("%s: %w: no SHA-256 for %s %s", def.Name, ErrChecksum, version, platform)
+		}
+		if err := verifyFileSHA256(tmpPath, hash); err != nil {
+			return fmt.Errorf("%s: %w", def.Name, err)
+		}
+	} else if def.ChecksumURL != "" {
 		checksumURL := m.buildChecksumURL(def, version)
 		expectedFilename := assetName(url)
 		if err := fetchAndVerifyChecksum(checksumURL, tmpPath, expectedFilename); err != nil {

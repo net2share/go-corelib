@@ -302,6 +302,8 @@ err := binman.SelfUpdate(binman.SelfUpdateConfig{
 
 Downloads fail with `binman.ErrStalled` if they make no progress for 60 seconds, and with `binman.ErrTooLarge` if a file exceeds 512 MiB (1 MiB for checksum files). Release lookups (`GetLatestRelease`, `CheckSelfUpdate`) have a 30-second limit. A staged file left behind by a killed process is removed by the next download into the same directory once it is an hour old.
 
+With `BinaryDef.SHA256` (a map from `os/arch` to hash), `PinnedVersion` is checked against the hash in your program instead of the checksum file, so a release whose binary and checksums were both replaced is refused. The hash is that of the downloaded file: for an archive, the archive itself. A platform missing from the map is refused. Other versions are still checked with `ChecksumURL`.
+
 Only SHA-256 checksums are used; a missing or mismatching one fails with `binman.ErrChecksum`. A checksum file may hold a single hash, `sha256sum` lines (`hash  file` or `hash *file`), tagged lines (`SHA256 (file) = hash`, `SHA2-256(file)= hash`) or Xray-style `.dgst` entries (`SHA2-256= hash`). The entry whose file name, without any directory, equals the downloaded file's name is used (the first, if several do); failing that, an entry without a name or made from standard input (`-`, `stdin`). Lines in other algorithms or for other files are skipped.
 
 ## Supported Distributions

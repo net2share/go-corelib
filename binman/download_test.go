@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -479,5 +480,66 @@ func TestSweepWithPatternCharsInDir(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(sibling, ".binman-old")); err != nil {
 		t.Error("a file in another directory was removed")
+	}
+}
+
+func TestDownloadPinnedSHA256(t *testing.T) {
+	// Where the release has a checksum, it matches the file it serves.
+	archive := tarXzArchive(t, map[string]string{"tool": "new"})
+	srv := release(t, map[string]string{
+		"/v1/tool": "new", "/v1/sums": sum("new") + "  tool\n",
+		"/v2/tool": "newer", "/v2/sums": sum("newer") + "  tool\n",
+		"/v3/tool":        "new", // no checksum file
+		"/v1/tool.tar.xz": archive, "/v1/tool.tar.xz.sums": sum(archive) + "  tool.tar.xz\n",
+	})
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	for name, tt := range map[string]struct {
+		version string
+		hashes  map[string]string
+		ok      bool
+	}{
+		"matches":             {"v1", map[string]string{platform: sum("new")}, true},
+		"replaced in release": {"v1", map[string]string{platform: sum("original")}, false},
+		"platform missing":    {"v1", map[string]string{"plan9/mips": sum("new")}, false},
+		"another version":     {"v2", map[string]string{platform: sum("new")}, true},
+		"none pinned":         {"v1", nil, true},
+		"no checksum file":    {"v3", map[string]string{platform: sum("new")}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			dst := filepath.Join(dir, "tool")
+			if err := os.WriteFile(dst, []byte("old"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			def := BinaryDef{
+				Name: "tool", PinnedVersion: "v1", SHA256: tt.hashes,
+				URLPattern: srv.URL + "/{version}/tool", ChecksumURL: srv.URL + "/{version}/sums",
+			}
+			if tt.version == "v3" {
+				def.PinnedVersion = "v3"
+			}
+			err := NewManager(dir).Download(def, tt.version, nil)
+			if tt.ok != (err == nil) || !tt.ok && !errors.Is(err, ErrChecksum) {
+				t.Fatalf("err = %v", err)
+			}
+			if got := readFile(t, dst); (got == "old") == tt.ok {
+				t.Errorf("installed file is %q", got)
+			}
+			noTemps(t, dir)
+		})
+	}
+
+	// An archive is checked as a whole, before anything is taken from it.
+	for hash, ok := range map[string]bool{sum(archive): true, sum("new"): false} {
+		dir := t.TempDir()
+		def := BinaryDef{
+			Name: "tool", PinnedVersion: "v1", ArchiveType: "tar.xz", SHA256: map[string]string{platform: hash},
+			URLPattern: srv.URL + "/{version}/tool.tar.xz", ChecksumURL: srv.URL + "/{version}/tool.tar.xz.sums",
+		}
+		err := NewManager(dir).Download(def, "v1", nil)
+		if ok != (err == nil) || !ok && !errors.Is(err, ErrChecksum) {
+			t.Errorf("archive: %v, want ok %v", err, ok)
+		}
+		noTemps(t, dir)
 	}
 }
