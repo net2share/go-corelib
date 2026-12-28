@@ -95,6 +95,7 @@ func TestInputKeys(t *testing.T) {
 		{"pasted", InputConfig{}, keys{"\x1b[200~a.example.com\n\x1b[201~", enter}, "a.example.com", true},
 		{"long key pasted", InputConfig{}, keys{"\x1b[200~" + strings.Repeat("0123456789", 74) + "\x1b[201~", enter}, strings.Repeat("0123456789", 74), true},
 		{"backspace", InputConfig{}, keys{"a", "b", backspace, "c", enter}, "ac", true},
+		{"backspace as ctrl-h", InputConfig{}, keys{"a", "b", "\x08", "c", enter}, "ac", true},
 		{"backspace when empty", InputConfig{}, keys{backspace, "a", enter}, "a", true},
 		{"insert", InputConfig{}, keys{"a", "c", left, "b", right, "d", enter}, "abcd", true},
 		{"home, delete, end", InputConfig{Value: "xbc"}, keys{home, del, "a", end, "d", enter}, "abcd", true},

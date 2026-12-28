@@ -522,7 +522,7 @@ func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			m.done = true
 			return m, tea.Quit
-		case "backspace":
+		case "backspace", "ctrl+h": // what a terminal sends depends on its settings
 			if m.cursor > 0 {
 				m.value = slices.Concat(m.value[:m.cursor-1], m.value[m.cursor:])
 				m.cursor--
