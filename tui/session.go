@@ -45,12 +45,15 @@ func InSession() bool {
 	return inSession
 }
 
+// programOptions are added to every program. Tests set them to press keys.
+var programOptions []tea.ProgramOption
+
 // newProgram creates a tea.Program. In session mode: inline (no alt screen).
 // Outside session: original WithAltScreen behavior.
 func newProgram(m tea.Model) *tea.Program {
 	if InSession() {
 		fmt.Fprint(os.Stdout, "\033[H\033[2J") // Clear between programs
-		return tea.NewProgram(m)
+		return tea.NewProgram(m, programOptions...)
 	}
-	return tea.NewProgram(m, tea.WithAltScreen())
+	return tea.NewProgram(m, append(programOptions, tea.WithAltScreen())...)
 }
