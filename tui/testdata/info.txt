@@ -114,6 +114,8 @@ cyan: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 bold yellow: Backends
 cyan: socks        ✓ installed  SOCKS5 proxy
 cyan: shadowsocks  [missing]    Encrypted proxy
-gray: c: copy • enter/q/esc: close
+gray: c: copy
+gray: •
+gray: enter/q/esc: close
 gray: ╰──────────────────────────────────────────────────────────────────────╯
 gray: app v1.2.3 (2026-01-02T03:04:05Z)
