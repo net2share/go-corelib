@@ -1090,20 +1090,21 @@ func (m infoModel) lines() []string {
 }
 
 func (m infoModel) help(scrolls bool) string {
+	helpStyle := lipgloss.NewStyle().Foreground(Theme.Muted)
 	var helpParts []string
 	if scrolls {
-		helpParts = append(helpParts, "↑/↓: scroll")
+		helpParts = append(helpParts, helpStyle.Render("↑/↓: scroll"))
 	}
 	if m.config.CopyText != "" {
 		if m.copied {
 			copiedStyle := lipgloss.NewStyle().Foreground(Theme.Success)
 			helpParts = append(helpParts, copiedStyle.Render("Copied!"))
 		} else {
-			helpParts = append(helpParts, "c: copy")
+			helpParts = append(helpParts, helpStyle.Render("c: copy"))
 		}
 	}
-	helpParts = append(helpParts, "enter/q/esc: close")
-	return lipgloss.NewStyle().Foreground(Theme.Muted).Render("\n" + strings.Join(helpParts, " • "))
+	helpParts = append(helpParts, helpStyle.Render("enter/q/esc: close"))
+	return "\n" + strings.Join(helpParts, helpStyle.Render(" • "))
 }
 
 func (m infoModel) View() string {

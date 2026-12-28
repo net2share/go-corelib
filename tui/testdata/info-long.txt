@@ -116,6 +116,8 @@ cyan: line 11
 cyan: line 12
 cyan: line 13
 gray: ↓ more below
-gray: ↑/↓: scroll • enter/q/esc: close
+gray: ↑/↓: scroll
+gray: •
+gray: enter/q/esc: close
 gray: ╰──────────────────────────────────────────────────────────────────────╯
 gray: app v1.2.3 (2026-01-02T03:04:05Z)
