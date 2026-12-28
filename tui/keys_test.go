@@ -289,6 +289,10 @@ func TestScrollKeys(t *testing.T) {
 		items = append(items, fmt.Sprintf("line %02d", i))
 		rows = append(rows, InfoRow{Value: items[i]})
 	}
+	progress := newProgressViewModel("Progress", nil)
+	for _, item := range items {
+		progress.lines = append(progress.lines, ProgressLine{Message: item})
+	}
 	key := func(k tea.KeyType) tea.KeyMsg {
 		if k > ' ' {
 			return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(k)}}
@@ -296,8 +300,9 @@ func TestScrollKeys(t *testing.T) {
 		return tea.KeyMsg{Type: k}
 	}
 	for name, m := range map[string]tea.Model{
-		"list": newListModel(ListConfig{Title: "List", Items: items}),
-		"info": newInfoModel(InfoConfig{Title: "Info", Sections: []InfoSection{{Rows: rows}}}),
+		"list":     newListModel(ListConfig{Title: "List", Items: items}),
+		"info":     newInfoModel(InfoConfig{Title: "Info", Sections: []InfoSection{{Rows: rows}}}),
+		"progress": progress,
 	} {
 		m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		visible := strings.Count(m.View(), "line ")
@@ -307,11 +312,12 @@ func TestScrollKeys(t *testing.T) {
 			first string // the first visible line, or
 			last  string // the last one
 		}{
+			{tea.KeyHome, 1, "line 00", ""},
 			{tea.KeyUp, 1, "line 00", ""},
 			{'j', 2, "line 02", ""},
 			{'k', 2, "line 00", ""},
 			{tea.KeyDown, 1, "line 01", ""},
-			{tea.KeyPgDown, 1, "line 11", ""},
+			{tea.KeyPgDown, 1, fmt.Sprintf("line %02d", 1+visible), ""},
 			{tea.KeyPgUp, 1, "line 01", ""},
 			{tea.KeyEnd, 1, "", "line 59"},
 			{tea.KeyDown, 3, "", "line 59"},
@@ -331,5 +337,43 @@ func TestScrollKeys(t *testing.T) {
 				t.Errorf("%s: after %s x%d: %s to %s, %d lines", name, key(step.key), step.times, first, last, len(lines))
 			}
 		}
+	}
+}
+
+func TestProgressFollowsNewLinesFromTheBottom(t *testing.T) {
+	var m tea.Model = newProgressViewModel("Progress", nil)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	add := func(line string) string {
+		m, _ = m.Update(progressViewMsg{line: &ProgressLine{Message: line}})
+		return m.View()
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp}) // nothing to scroll yet
+	for range 40 {
+		add("old line")
+	}
+	if !strings.Contains(add("line A"), "line A") {
+		t.Error("a new line is not shown")
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	if strings.Contains(add("line B"), "line B") {
+		t.Error("scrolled up, but a new line moves the text")
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("G")})
+	if !strings.Contains(add("line C"), "line C") {
+		t.Error("back at the end, a new line is not shown")
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("g")})
+	if strings.Contains(m.View(), "line C") {
+		t.Error("g does not go to the start")
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("G")})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	if !strings.Contains(add("line D"), "line D") {
+		t.Error("at the end after enlarging, a new line is not shown")
+	}
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 15})
+	if !strings.Contains(m.View(), "line D") {
+		t.Error("the end is gone after making the window smaller")
 	}
 }
