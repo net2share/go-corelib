@@ -1,0 +1,106 @@
+== 80x24
+    ╭──────────────────────────────────────────────────────────────────────╮
+    │                                                                      │
+    │  Pick a number                                                       │
+    │                                                                      │
+    │    ↑ more above                                                      │
+    │    line 15                                                           │
+    │    line 16                                                           │
+    │    line 17                                                           │
+    │    line 18                                                           │
+    │    line 19                                                           │
+    │  > line 20                                                           │
+    │    line 21                                                           │
+    │    line 22                                                           │
+    │    line 23                                                           │
+    │    line 24                                                           │
+    │    line 25                                                           │
+    │    line 26                                                           │
+    │    ↓ more below                                                      │
+    │                                                                      │
+    │  ↑/↓: navigate • enter: select • q/esc: back                         │
+    │                                                                      │
+    ╰──────────────────────────────────────────────────────────────────────╯
+                       app v1.2.3 (2026-01-02T03:04:05Z)
+== 40x20
+    ╭──────────────────────────────╮
+    │                              │
+    │  Pick a number               │
+    │                              │
+    │    ↑ more above              │
+    │    line 17                   │
+    │    line 18                   │
+    │    line 19                   │
+    │  > line 20                   │
+    │    line 21                   │
+    │    line 22                   │
+    │    line 23                   │
+    │    ↓ more below              │
+    │                              │
+    │  ↑/↓: navigate • enter:      │
+    │  select • q/esc: back        │
+    │                              │
+    ╰──────────────────────────────╯
+   app v1.2.3 (2026-01-02T03:04:05Z)
+== 120x40
+              ╭──────────────────────────────────────────────────────────────────────────────────────────╮
+              │                                                                                          │
+              │  Pick a number                                                                           │
+              │                                                                                          │
+              │    ↑ more above                                                                          │
+              │    line 07                                                                               │
+              │    line 08                                                                               │
+              │    line 09                                                                               │
+              │    line 10                                                                               │
+              │    line 11                                                                               │
+              │    line 12                                                                               │
+              │    line 13                                                                               │
+              │    line 14                                                                               │
+              │    line 15                                                                               │
+              │    line 16                                                                               │
+              │    line 17                                                                               │
+              │    line 18                                                                               │
+              │    line 19                                                                               │
+              │  > line 20                                                                               │
+              │    line 21                                                                               │
+              │    line 22                                                                               │
+              │    line 23                                                                               │
+              │    line 24                                                                               │
+              │    line 25                                                                               │
+              │    line 26                                                                               │
+              │    line 27                                                                               │
+              │    line 28                                                                               │
+              │    line 29                                                                               │
+              │    line 30                                                                               │
+              │    line 31                                                                               │
+              │    line 32                                                                               │
+              │    line 33                                                                               │
+              │    line 34                                                                               │
+              │    ↓ more below                                                                          │
+              │                                                                                          │
+              │  ↑/↓: navigate • enter: select • q/esc: back                                             │
+              │                                                                                          │
+              ╰──────────────────────────────────────────────────────────────────────────────────────────╯
+                                           app v1.2.3 (2026-01-02T03:04:05Z)
+== styles
+gray: ╭──────────────────────────────────────────────────────────────────────╮
+gray: │
+bold cyan: Pick a number
+gray: ↑ more above
+light-gray: line 15
+light-gray: line 16
+light-gray: line 17
+light-gray: line 18
+light-gray: line 19
+cyan: >
+bold cyan: line 20
+light-gray: line 21
+light-gray: line 22
+light-gray: line 23
+light-gray: line 24
+light-gray: line 25
+light-gray: line 26
+gray: ↓ more below
+gray: ↑/↓: navigate • enter: select • q/esc: back
+gray: ╰──────────────────────────────────────────────────────────────────────╯
+gray: app v1.2.3 (2026-01-02T03:04:05Z)
