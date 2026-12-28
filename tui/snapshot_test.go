@@ -96,13 +96,16 @@ func TestMenuHeaderRoom(t *testing.T) {
 	defer ClearAppInfo()
 	cfg := MenuConfig{Header: "⚠ Cannot read the configuration", Title: "Menu", Description: strings.TrimSpace(strings.Repeat("text\n", 5)),
 		Options: []MenuOption{{Label: strings.Repeat("a long option ", 6)}, {Label: "B"}, {Label: "C"}, {Label: "D"}}}
-	for cursor := range cfg.Options {
-		cfg.Selected = cursor
-		for height := 20; height <= 34; height++ {
-			if h := lipgloss.Height(snapshot{model: newMenuModel(cfg)}.view(tea.WindowSizeMsg{Width: 40, Height: height})); h > height {
-				t.Errorf("option %d, height %d: %d lines", cursor, height, h)
+	for range 2 { // with the long option first, then last
+		for cursor := range cfg.Options {
+			cfg.Selected = cursor
+			for height := 20; height <= 34; height++ {
+				if h := lipgloss.Height(snapshot{model: newMenuModel(cfg)}.view(tea.WindowSizeMsg{Width: 40, Height: height})); h > height {
+					t.Errorf("option %d, height %d: %d lines", cursor, height, h)
+				}
 			}
 		}
+		slices.Reverse(cfg.Options)
 	}
 	cfg.Options = cfg.Options[1:]
 	cfg.Selected = 0
