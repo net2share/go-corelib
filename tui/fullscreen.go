@@ -10,8 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/reflow/wordwrap"
-	"github.com/muesli/reflow/wrap"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
 
@@ -46,9 +45,16 @@ func GetAppInfo() *AppInfo {
 	return globalAppInfo
 }
 
+// isShort says that the terminal has too few lines for more than the content:
+// the box then has no padding above and below it, and there is no footer.
+// Some terminals, such as serial consoles, report a height of 0.
+func isShort(termHeight int) bool {
+	return termHeight > 0 && termHeight < 20
+}
+
 // renderFooter renders the footer with app info.
-func renderFooter(_ int) string {
-	if globalAppInfo == nil {
+func renderFooter(termHeight int) string {
+	if globalAppInfo == nil || isShort(termHeight) {
 		return ""
 	}
 
@@ -68,7 +74,7 @@ func renderFooter(_ int) string {
 // calcBoxWidth calculates the appropriate box width based on terminal width.
 func calcBoxWidth(termWidth int) int {
 	if termWidth <= 0 {
-		return 80
+		termWidth = 80 // not known
 	}
 	if termWidth < 100 {
 		return termWidth - 10
@@ -77,22 +83,84 @@ func calcBoxWidth(termWidth int) int {
 }
 
 // createBoxStyle creates a standard box style with rounded border.
-func createBoxStyle(width int) lipgloss.Style {
+func createBoxStyle(width, termHeight int) lipgloss.Style {
+	padding := 1
+	if isShort(termHeight) {
+		padding = 0
+	}
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(Theme.Muted).
-		Padding(1, 2).
+		Padding(padding, 2).
 		Width(width)
 }
 
-// centerWithFooter centers content on screen and adds footer if app info is set.
+// roomBeside is how many lines the screen has left beside content and footer.
+func roomBeside(content string, height int) int {
+	if height <= 0 {
+		height = 24 // not known
+	}
+	room := height - lipgloss.Height(content)
+	if renderFooter(height) != "" {
+		room -= 2
+	}
+	return room
+}
+
+// scrollRoom is how many of n lines fit on the screen in a box between head and
+// help, leaving two lines for the marks that say there are more if not all do.
+func scrollRoom(n int, head, help string, width, height int) int {
+	room := roomBeside(createBoxStyle(calcBoxWidth(width), height).Render(head+help), height)
+	if n > room {
+		room -= 2
+	}
+	return max(room, 1)
+}
+
+// scrolledLines returns the visible lines from start on, with marks where
+// there are more.
+func scrolledLines(lines []string, start, visible int, indent string) string {
+	markStyle := lipgloss.NewStyle().Foreground(Theme.Muted)
+	end := min(start+visible, len(lines))
+	var b strings.Builder
+	if start > 0 {
+		b.WriteString(markStyle.Render(indent+"↑ more above") + "\n")
+	}
+	for _, line := range lines[start:end] {
+		b.WriteString(line + "\n")
+	}
+	if end < len(lines) {
+		b.WriteString(markStyle.Render(indent+"↓ more below") + "\n")
+	}
+	return b.String()
+}
+
+// viewHead renders the title and the description, if any.
+func viewHead(title, description string) string {
+	head := ""
+	if title != "" {
+		head += lipgloss.NewStyle().Foreground(Theme.Primary).Bold(true).Render(title) + "\n\n"
+	}
+	if description != "" {
+		head += lipgloss.NewStyle().Foreground(Theme.Muted).Render(description) + "\n\n"
+	}
+	return head
+}
+
+// wrapIndented renders s wrapped, with all lines after the first indented.
+func wrapIndented(style lipgloss.Style, s string, width, indent int) string {
+	return strings.ReplaceAll(style.Render(wrapText(s, width)), "\n", "\n"+strings.Repeat(" ", indent))
+}
+
+// centerWithFooter centers content on screen and adds footer if app info is
+// set and there is room for it.
 func centerWithFooter(content string, width, height int) string {
 	if width <= 0 || height <= 0 {
 		return content
 	}
 
-	footer := renderFooter(width)
-	if footer != "" {
+	footer := renderFooter(height)
+	if footer != "" && lipgloss.Height(content) < height {
 		contentHeight := height - 2
 		centered := lipgloss.Place(width, contentHeight,
 			lipgloss.Center, lipgloss.Center,
@@ -215,10 +283,6 @@ func (m menuModel) View() string {
 	var b strings.Builder
 
 	// Styles
-	titleStyle := lipgloss.NewStyle().
-		Foreground(Theme.Primary).
-		Bold(true)
-
 	descStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
 
@@ -235,17 +299,7 @@ func (m menuModel) View() string {
 	helpStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
 
-	// Title
-	if m.config.Title != "" {
-		b.WriteString(titleStyle.Render(m.config.Title))
-		b.WriteString("\n\n")
-	}
-
-	// Description
-	if m.config.Description != "" {
-		b.WriteString(descStyle.Render(m.config.Description))
-		b.WriteString("\n\n")
-	}
+	b.WriteString(viewHead(m.config.Title, m.config.Description))
 
 	separatorStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
@@ -254,47 +308,51 @@ func (m menuModel) View() string {
 		Foreground(Theme.Muted).
 		Bold(true)
 
+	boxStyle := createBoxStyle(calcBoxWidth(m.width), m.height)
+	innerWidth := boxStyle.GetWidth() - boxStyle.GetHorizontalPadding()
+
 	// Options
 	rows := make([]string, len(m.config.Options))
 	for i, opt := range m.config.Options {
+		label := func(style lipgloss.Style) string { return wrapIndented(style, opt.Label, innerWidth-2, 2) }
 		switch {
 		case opt.Separator && opt.Label == "":
 			// Empty separator = divider line
-			rows[i] = separatorStyle.Render("  " + strings.Repeat("─", 25))
+			rows[i] = separatorStyle.Render("  " + strings.Repeat("─", max(min(25, innerWidth-2), 0)))
 		case opt.Separator:
 			// Labeled separator = subtitle
-			rows[i] = "  " + subtitleStyle.Render(opt.Label)
+			rows[i] = "  " + label(subtitleStyle)
 		case i == m.cursor:
-			rows[i] = cursorStyle.Render("> ") + selectedStyle.Render(opt.Label)
+			rows[i] = cursorStyle.Render("> ") + label(selectedStyle)
 		default:
-			rows[i] = "  " + normalStyle.Render(opt.Label)
+			rows[i] = "  " + label(normalStyle)
 		}
 	}
 
-	boxStyle := createBoxStyle(calcBoxWidth(m.width))
 	help := helpStyle.Render("\n↑/↓: navigate • enter: select • q/esc: back")
+	header := wrapText(m.header, m.width-2)
 	// render puts the options in the box, with the header, if any, above it.
 	render := func(options string) string {
 		box := boxStyle.Render(b.String() + options + help)
-		if m.header != "" {
-			box = lipgloss.NewStyle().Foreground(Theme.Muted).Render(m.header) + "\n\n" + box
+		if header != "" {
+			box = lipgloss.NewStyle().Foreground(Theme.Muted).Align(lipgloss.Center).Render(header) + "\n\n" + box
 		}
 		return box
 	}
 
-	start, end := 0, len(rows)
-	if m.height > 0 {
-		heights := make([]int, len(rows))
-		inner := lipgloss.NewStyle().Width(boxStyle.GetWidth() - boxStyle.GetHorizontalPadding())
-		for i, row := range rows {
-			heights[i] = lipgloss.Height(inner.Render(row)) // long labels wrap
-		}
-		room := m.height - lipgloss.Height(render(""))
-		if renderFooter(m.width) != "" {
-			room -= 2
-		}
-		start, end = visibleRows(heights, m.cursor, room)
+	heights := make([]int, len(rows))
+	for i, row := range rows {
+		heights[i] = lipgloss.Height(row)
 	}
+	// The options need the room more than the header does.
+	if roomBeside(render(""), m.height) < 3 {
+		header, _, _ = strings.Cut(m.header, "\n")
+		header = ansi.Truncate(header, m.width-2, "…")
+	}
+	if roomBeside(render(""), m.height) < 3 {
+		header = ""
+	}
+	start, end := visibleRows(heights, m.cursor, roomBeside(render(""), m.height))
 	var options strings.Builder
 	if start > 0 {
 		options.WriteString(descStyle.Render("  ↑ more above") + "\n")
@@ -517,18 +575,11 @@ func (m inputModel) View() string {
 	var b strings.Builder
 
 	// Styles
-	titleStyle := lipgloss.NewStyle().
-		Foreground(Theme.Primary).
-		Bold(true)
-
-	descStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted)
-
 	inputFieldStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(Theme.Primary).
 		Padding(0, 1).
-		Width(50)
+		Width(min(50, calcBoxWidth(m.width)-6)) // the box's padding, its own border
 
 	placeholderStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
@@ -536,17 +587,7 @@ func (m inputModel) View() string {
 	helpStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
 
-	// Title
-	if m.config.Title != "" {
-		b.WriteString(titleStyle.Render(m.config.Title))
-		b.WriteString("\n\n")
-	}
-
-	// Description
-	if m.config.Description != "" {
-		b.WriteString(descStyle.Render(m.config.Description))
-		b.WriteString("\n\n")
-	}
+	b.WriteString(viewHead(m.config.Title, m.config.Description))
 
 	// Input field
 	shown := m.value
@@ -573,7 +614,7 @@ func (m inputModel) View() string {
 
 	// Create a box with the content left-aligned inside
 	boxWidth := calcBoxWidth(m.width)
-	box := createBoxStyle(boxWidth).Render(b.String())
+	box := createBoxStyle(boxWidth, m.height).Render(b.String())
 
 	return centerWithFooter(box, m.width, m.height)
 }
@@ -672,23 +713,38 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		m.scroll = min(m.scroll, m.maxScroll())
 	}
 	return m, nil
 }
 
 func (m listModel) maxScroll() int {
-	visibleItems := m.visibleItemCount()
-	if len(m.config.Items) <= visibleItems {
-		return 0
-	}
-	return len(m.config.Items) - visibleItems
+	n := len(m.lines())
+	return max(n-m.visibleLineCount(n), 0)
 }
 
-func (m listModel) visibleItemCount() int {
-	// Estimate how many items fit in the box
-	// Box has padding, title, description, help text
-	available := m.height - 15 // Reserve space for chrome
-	return max(available, 5)
+// visibleLineCount is how many of n lines are shown at once.
+func (m listModel) visibleLineCount(n int) int {
+	return scrollRoom(n, viewHead(m.config.Title, m.config.Description), m.help(true), m.width, m.height)
+}
+
+// lines are the items as shown, long ones wrapped.
+func (m listModel) lines() []string {
+	itemStyle := lipgloss.NewStyle().Foreground(Theme.Text)
+	var lines []string
+	for _, item := range m.config.Items {
+		item = wrapIndented(itemStyle, item, calcBoxWidth(m.width)-8, 4)
+		lines = append(lines, strings.Split("  • "+item, "\n")...)
+	}
+	return lines
+}
+
+func (m listModel) help(scrolls bool) string {
+	help := "\nenter/q/esc: close"
+	if scrolls {
+		help = "\n↑/↓: scroll • enter/q/esc: close"
+	}
+	return lipgloss.NewStyle().Foreground(Theme.Muted).Render(help)
 }
 
 func (m listModel) View() string {
@@ -696,78 +752,18 @@ func (m listModel) View() string {
 		return ""
 	}
 
-	var b strings.Builder
-
-	// Styles
-	titleStyle := lipgloss.NewStyle().
-		Foreground(Theme.Primary).
-		Bold(true)
-
-	descStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted)
-
-	itemStyle := lipgloss.NewStyle().
-		Foreground(Theme.Text)
-
-	emptyStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted).
-		Italic(true)
-
-	helpStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted)
-
-	scrollStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted)
-
-	// Title
-	if m.config.Title != "" {
-		b.WriteString(titleStyle.Render(m.config.Title))
-		b.WriteString("\n\n")
-	}
-
-	// Description
-	if m.config.Description != "" {
-		b.WriteString(descStyle.Render(m.config.Description))
-		b.WriteString("\n\n")
-	}
-
-	// Items or empty message
-	if len(m.config.Items) == 0 {
-		b.WriteString(emptyStyle.Render(m.config.EmptyText))
-		b.WriteString("\n")
+	lines := m.lines()
+	visible := m.visibleLineCount(len(lines))
+	content := viewHead(m.config.Title, m.config.Description)
+	if len(lines) == 0 {
+		content += lipgloss.NewStyle().Foreground(Theme.Muted).Italic(true).Render(m.config.EmptyText) + "\n"
 	} else {
-		visibleCount := m.visibleItemCount()
-		endIdx := min(m.scroll+visibleCount, len(m.config.Items))
-
-		// Show scroll indicator at top if scrolled
-		if m.scroll > 0 {
-			b.WriteString(scrollStyle.Render("  ↑ more above"))
-			b.WriteString("\n")
-		}
-
-		for i := m.scroll; i < endIdx; i++ {
-			b.WriteString("  • ")
-			b.WriteString(itemStyle.Render(m.config.Items[i]))
-			b.WriteString("\n")
-		}
-
-		// Show scroll indicator at bottom if more items
-		if endIdx < len(m.config.Items) {
-			b.WriteString(scrollStyle.Render("  ↓ more below"))
-			b.WriteString("\n")
-		}
+		content += scrolledLines(lines, m.scroll, visible, "  ")
 	}
-
-	// Help
-	if len(m.config.Items) > m.visibleItemCount() {
-		b.WriteString(helpStyle.Render("\n↑/↓: scroll • enter/q/esc: close"))
-	} else {
-		b.WriteString(helpStyle.Render("\nenter/q/esc: close"))
-	}
+	content += m.help(len(lines) > visible)
 
 	// Create a box with the content left-aligned inside
-	boxWidth := calcBoxWidth(m.width)
-	box := createBoxStyle(boxWidth).Render(b.String())
+	box := createBoxStyle(calcBoxWidth(m.width), m.height).Render(content)
 
 	return centerWithFooter(box, m.width, m.height)
 }
@@ -1015,75 +1011,23 @@ func (m infoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		m.scroll = min(m.scroll, m.maxScroll())
 	}
 	return m, nil
 }
 
-func (m infoModel) totalLines() int {
-	contentWidth := calcBoxWidth(m.width) - 6
-	if contentWidth < 20 {
-		contentWidth = 20
-	}
-
-	lines := 0
-	for i, section := range m.config.Sections {
-		if section.Title != "" {
-			lines++ // Section title
-		}
-		for _, row := range section.Rows {
-			if len(row.Columns) > 0 {
-				lines++
-			} else if row.Key != "" {
-				valueWidth := contentWidth - len(row.Key) - 2 // "key: "
-				if valueWidth > 0 && len(row.Value) > valueWidth {
-					wrapped := wrapText(row.Value, valueWidth)
-					lines += len(strings.Split(wrapped, "\n"))
-				} else {
-					lines++
-				}
-			} else if len(row.Value) > contentWidth {
-				wrapped := wrapText(row.Value, contentWidth)
-				lines += len(strings.Split(wrapped, "\n"))
-			} else {
-				lines++
-			}
-		}
-		if i < len(m.config.Sections)-1 {
-			lines++ // Spacing between sections
-		}
-	}
-	return lines
-}
-
 func (m infoModel) maxScroll() int {
-	visibleLines := m.visibleLineCount()
-	total := m.totalLines()
-	if total <= visibleLines {
-		return 0
-	}
-	return total - visibleLines
+	n := len(m.lines())
+	return max(n-m.visibleLineCount(n), 0)
 }
 
-func (m infoModel) visibleLineCount() int {
-	available := m.height - 15
-	return max(available, 5)
+// visibleLineCount is how many of n lines are shown at once.
+func (m infoModel) visibleLineCount(n int) int {
+	return scrollRoom(n, viewHead(m.config.Title, m.config.Description), m.help(true), m.width, m.height)
 }
 
-func (m infoModel) View() string {
-	if m.quitting {
-		return ""
-	}
-
-	var b strings.Builder
-
-	// Styles
-	titleStyle := lipgloss.NewStyle().
-		Foreground(Theme.Primary).
-		Bold(true)
-
-	descStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted)
-
+// lines are the sections as shown, long rows wrapped.
+func (m infoModel) lines() []string {
 	sectionTitleStyle := lipgloss.NewStyle().
 		Foreground(Theme.Warning).
 		Bold(true)
@@ -1094,125 +1038,60 @@ func (m infoModel) View() string {
 	valueStyle := lipgloss.NewStyle().
 		Foreground(Theme.Primary)
 
-	helpStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted)
-
-	scrollStyle := lipgloss.NewStyle().
-		Foreground(Theme.Muted)
-
-	// Title
-	if m.config.Title != "" {
-		b.WriteString(titleStyle.Render(m.config.Title))
-		b.WriteString("\n\n")
-	}
-
-	// Description
-	if m.config.Description != "" {
-		b.WriteString(descStyle.Render(m.config.Description))
-		b.WriteString("\n\n")
-	}
-
-	// Content width for wrapping (box width - padding - border)
+	// Content width for wrapping; the box has room for an indent of 2 more
 	contentWidth := calcBoxWidth(m.width) - 6
-	if contentWidth < 20 {
-		contentWidth = 20
-	}
 
-	// Build all lines
-	var allLines []string
+	var lines []string
 	for i, section := range m.config.Sections {
+		if i > 0 {
+			lines = append(lines, "") // Spacing between sections
+		}
 		if section.Title != "" {
-			allLines = append(allLines, sectionTitleStyle.Render(section.Title))
+			lines = append(lines, sectionTitleStyle.Render(section.Title))
 		}
 
 		// Calculate column widths for rows with Columns
 		var colWidths []int
 		for _, row := range section.Rows {
-			if len(row.Columns) > 0 {
-				for j, col := range row.Columns {
-					colLen := len(col)
-					if j >= len(colWidths) {
-						colWidths = append(colWidths, colLen)
-					} else if colLen > colWidths[j] {
-						colWidths[j] = colLen
-					}
+			for j, col := range row.Columns {
+				if j == len(colWidths) {
+					colWidths = append(colWidths, 0)
 				}
+				colWidths[j] = max(colWidths[j], lipgloss.Width(col))
 			}
 		}
 
 		for _, row := range section.Rows {
+			prefix, value, indent, width := "", row.Value, 0, contentWidth
 			if len(row.Columns) > 0 {
-				// Render aligned columns
-				var parts []string
+				value = ""
 				for j, col := range row.Columns {
-					width := 0
-					if j < len(colWidths) {
-						width = colWidths[j]
-					}
+					value += col
 					// Last column doesn't need padding
-					if j == len(row.Columns)-1 {
-						parts = append(parts, valueStyle.Render(col))
-					} else {
-						parts = append(parts, valueStyle.Render(fmt.Sprintf("%-*s", width, col)))
+					if j < len(row.Columns)-1 {
+						value += strings.Repeat(" ", colWidths[j]-lipgloss.Width(col)+2)
 					}
 				}
-				allLines = append(allLines, strings.Join(parts, "  "))
+				indent = 2
 			} else if row.Key != "" {
-				prefix := row.Key + ": "
-				valueWidth := contentWidth - len(prefix)
-				if valueWidth > 0 && len(row.Value) > valueWidth {
-					// Wrap long values, indent continuation lines
-					wrapped := wrapText(row.Value, valueWidth)
-					wLines := strings.Split(wrapped, "\n")
-					for j, wl := range wLines {
-						if j == 0 {
-							allLines = append(allLines, keyStyle.Render(prefix)+valueStyle.Render(wl))
-						} else {
-							indent := strings.Repeat(" ", len(prefix))
-							allLines = append(allLines, keyStyle.Render(indent)+valueStyle.Render(wl))
-						}
-					}
-				} else {
-					allLines = append(allLines, keyStyle.Render(prefix)+valueStyle.Render(row.Value))
-				}
-			} else {
-				// Value-only row — wrap long text
-				wrapped := wrapText(row.Value, contentWidth)
-				for _, wl := range strings.Split(wrapped, "\n") {
-					allLines = append(allLines, valueStyle.Render(wl))
+				prefix = keyStyle.Render(row.Key + ": ")
+				indent = lipgloss.Width(prefix)
+				width -= indent
+				if width < 10 && lipgloss.Width(value) > width {
+					prefix += "\n  " // too narrow beside the key
+					indent, width = 2, contentWidth
 				}
 			}
+			value = wrapIndented(valueStyle, value, width, indent)
+			lines = append(lines, strings.Split(prefix+value, "\n")...)
 		}
-		if i < len(m.config.Sections)-1 {
-			allLines = append(allLines, "") // Spacing between sections
-		}
 	}
+	return lines
+}
 
-	// Apply scrolling
-	visibleCount := m.visibleLineCount()
-	startIdx := m.scroll
-	endIdx := min(startIdx+visibleCount, len(allLines))
-
-	// Show scroll indicator at top if scrolled
-	if m.scroll > 0 {
-		b.WriteString(scrollStyle.Render("↑ more above"))
-		b.WriteString("\n")
-	}
-
-	for i := startIdx; i < endIdx; i++ {
-		b.WriteString(allLines[i])
-		b.WriteString("\n")
-	}
-
-	// Show scroll indicator at bottom if more content
-	if endIdx < len(allLines) {
-		b.WriteString(scrollStyle.Render("↓ more below"))
-		b.WriteString("\n")
-	}
-
-	// Help
+func (m infoModel) help(scrolls bool) string {
 	var helpParts []string
-	if len(allLines) > visibleCount {
+	if scrolls {
 		helpParts = append(helpParts, "↑/↓: scroll")
 	}
 	if m.config.CopyText != "" {
@@ -1224,11 +1103,22 @@ func (m infoModel) View() string {
 		}
 	}
 	helpParts = append(helpParts, "enter/q/esc: close")
-	b.WriteString(helpStyle.Render("\n" + strings.Join(helpParts, " • ")))
+	return lipgloss.NewStyle().Foreground(Theme.Muted).Render("\n" + strings.Join(helpParts, " • "))
+}
+
+func (m infoModel) View() string {
+	if m.quitting {
+		return ""
+	}
+
+	lines := m.lines()
+	visible := m.visibleLineCount(len(lines))
+	content := viewHead(m.config.Title, m.config.Description) +
+		scrolledLines(lines, m.scroll, visible, "") +
+		m.help(len(lines) > visible)
 
 	// Create a box with the content left-aligned inside
-	boxWidth := calcBoxWidth(m.width)
-	box := createBoxStyle(boxWidth).Render(b.String())
+	box := createBoxStyle(calcBoxWidth(m.width), m.height).Render(content)
 
 	return centerWithFooter(box, m.width, m.height)
 }
@@ -1300,10 +1190,12 @@ func (m progressViewModel) waitForMsg() tea.Msg {
 	return msg
 }
 
-// wrapText wraps s at words, and inside a word that is longer than width. The
-// views cut off what does not fit, and wordwrap leaves such words whole.
+// wrapText wraps s at words, and inside a word that is longer than width.
+// ansi.Wrap alone leaves some lines too long after spaces, and it does not
+// count tabs, which lipgloss draws as four spaces.
 func wrapText(s string, width int) string {
-	return wrap.String(wordwrap.String(s, width), width)
+	s = strings.ReplaceAll(s, "\t", "    ")
+	return ansi.Hardwrap(ansi.Wrap(s, width, ""), width, true)
 }
 
 // renderLine renders a single progress line with appropriate styling.
@@ -1410,10 +1302,12 @@ func (m progressViewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Calculate viewport dimensions
 		boxWidth := calcBoxWidth(m.width)
 
-		// Viewport height (leave space for title, help, borders, padding)
+		// Viewport height (leave space for title, help, borders, padding, footer)
 		vpHeight := 15
-		if m.height > 0 {
-			vpHeight = min(max(m.height-16, 5), 25)
+		if isShort(m.height) {
+			vpHeight = max(m.height-8, 1)
+		} else if m.height > 0 {
+			vpHeight = min(m.height-12, 25)
 		}
 
 		// Viewport width (box - padding - border - scrollbar space)
@@ -1539,7 +1433,7 @@ func (m progressViewModel) View() string {
 	}
 
 	// Create a box with fixed dimensions
-	box := createBoxStyle(boxWidth).Render(b.String())
+	box := createBoxStyle(boxWidth, m.height).Render(b.String())
 
 	return centerWithFooter(box, m.width, m.height)
 }

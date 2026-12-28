@@ -15,8 +15,8 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// snapshotSizes are a standard terminal, a phone and a large window.
-var snapshotSizes = []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 40, Height: 20}, {Width: 120, Height: 40}}
+// snapshotSizes are a standard terminal, a phone, a short and a large window.
+var snapshotSizes = []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 40, Height: 20}, {Width: 60, Height: 15}, {Width: 120, Height: 40}}
 
 // TestSnapshots compares every screen with testdata/<name>.txt. If you meant
 // a change, run UPDATE_GOLDEN=1 go test ./tui and review the diff.
@@ -26,9 +26,88 @@ func TestSnapshots(t *testing.T) {
 	defer lipgloss.SetColorProfile(lipgloss.ColorProfile())
 	lipgloss.SetColorProfile(termenv.ANSI256)
 
+	for name, s := range snapshots() {
+		t.Run(name, func(t *testing.T) {
+			var got strings.Builder
+			for _, size := range snapshotSizes {
+				fmt.Fprintf(&got, "== %dx%d\n%s\n", size.Width, size.Height, layout(s.view(size)))
+			}
+			got.WriteString("== styles\n" + styles(s.view(snapshotSizes[0])))
+			checkSnapshot(t, name, got.String())
+		})
+	}
+}
+
+// TestScreensFit checks that no screen is larger than a small terminal: what
+// is too much is cut off at the top. Even smaller ones must not crash it.
+func TestScreensFit(t *testing.T) {
+	SetAppInfo("app", "v1.2.3", "2026-01-02T03:04:05Z")
+	defer ClearAppInfo()
+	if h := lipgloss.Height(centerWithFooter(strings.Repeat("\n", 19), 80, 20)); h != 20 {
+		t.Errorf("20 lines are %d high with the footer", h)
+	}
+	for name, s := range snapshots() {
+		for size := range 15 {
+			s.view(tea.WindowSizeMsg{Width: size, Height: size})
+		}
+		for _, width := range []int{40, 50, 60, 70, 80, 120} {
+			for height := 14; height <= 40; height++ {
+				view := s.view(tea.WindowSizeMsg{Width: width, Height: height})
+				if w, h := lipgloss.Size(view); w > width || h > height {
+					t.Errorf("%s on %dx%d is %dx%d", name, width, height, w, h)
+				}
+			}
+		}
+	}
+}
+
+// TestUnknownSize checks that a terminal that does not report its size, such as
+// a serial console, still gets more than a line or two. Most have 80x24.
+func TestUnknownSize(t *testing.T) {
+	for _, name := range []string{"menu-long", "list-long", "info-long", "progress-long"} {
+		view := snapshots()[name].view(tea.WindowSizeMsg{})
+		if n := strings.Count(view, "line "); n < 8 || lipgloss.Width(view) > 80 || lipgloss.Height(view) > 24 {
+			t.Errorf("%s shows %d lines:\n%s", name, n, view)
+		}
+	}
+}
+
+// TestMenuKeepsWarning checks that a warning above the menu is still visible,
+// if only in part, when there is no room for all of it. Below 12 lines, the
+// options need its room.
+func TestMenuKeepsWarning(t *testing.T) {
+	m := newMenuModel(MenuConfig{
+		Header:  "⚠ Cannot read the configuration: invalid character '}' looking for beginning of object key string\nUpdate available",
+		Title:   "Menu",
+		Options: []MenuOption{{Label: "A"}, {Label: "B"}, {Label: "C"}, {Label: "D"}, {Label: "E"}},
+	})
+	for height := 10; height <= 30; height++ {
+		view := snapshot{model: m}.view(tea.WindowSizeMsg{Width: 40, Height: height})
+		if height >= 12 && !strings.Contains(view, "⚠ Cannot read") || !strings.Contains(view, "> A") || lipgloss.Height(view) > height {
+			t.Errorf("height %d:\n%s", height, view)
+		}
+	}
+}
+
+// TestScrollAfterResize checks that a window made larger at the end of the
+// text is filled, so the next key press moves it.
+func TestScrollAfterResize(t *testing.T) {
+	for _, name := range []string{"list-long", "info-long"} {
+		m, _ := snapshots()[name].model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
+		m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+		got := m.View()
+		if m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd}); got != m.View() {
+			t.Errorf("%s: after the resize:\n%s\nat the end:\n%s", name, got, m.View())
+		}
+	}
+}
+
+// snapshots are the screens, with what happens on them before the comparison.
+func snapshots() map[string]snapshot {
 	hexKey := strings.Repeat("0123456789abcdef", 4)
 	menu := MenuConfig{
-		Header:      "Tunnels: 2/3 running",
+		Header:      "Tunnels: 2/3 running | Mode: single | Active: one",
 		Title:       "Tunnels",
 		Description: "Pick one to manage it",
 		Options: []MenuOption{
@@ -54,9 +133,9 @@ func TestSnapshots(t *testing.T) {
 		Description: "How to connect",
 		CopyText:    hexKey,
 		Sections: []InfoSection{
-			{Rows: []InfoRow{{Key: "Status", Value: "● Running"}, {Key: "Public key", Value: hexKey}, {Value: hexKey}}},
+			{Rows: []InfoRow{{Key: "Status", Value: "● Running"}, {Key: "Private destinations", Value: "blocked for all users"}, {Key: "Public key", Value: hexKey}, {Value: hexKey}}},
 			{Title: "Backends", Rows: []InfoRow{
-				{Columns: []string{"socks", "[installed]", "SOCKS5 proxy"}},
+				{Columns: []string{"socks", "✓ installed", "SOCKS5 proxy"}},
 				{Columns: []string{"shadowsocks", "[missing]", "Encrypted proxy"}},
 			}},
 		},
@@ -88,7 +167,7 @@ func TestSnapshots(t *testing.T) {
 	down, up := tea.KeyMsg{Type: tea.KeyDown}, tea.KeyMsg{Type: tea.KeyUp}
 	end, left := tea.KeyMsg{Type: tea.KeyEnd}, tea.KeyMsg{Type: tea.KeyLeft}
 
-	for name, s := range map[string]snapshot{
+	return map[string]snapshot{
 		"menu":              {newMenuModel(menu), []tea.Msg{down}},
 		"menu-long":         {newMenuModel(longMenu), slices.Repeat([]tea.Msg{down}, 20)},
 		"confirm":           {newMenuModel(confirmMenu(ConfirmConfig{Title: "Remove tunnel 'one'?", Description: "This can't be undone."})), nil},
@@ -100,7 +179,7 @@ func TestSnapshots(t *testing.T) {
 		"input":             {newInputModel(withValue), []tea.Msg{left, left}},
 		"input-placeholder": {newInputModel(withPlaceholder), nil},
 		"input-password":    {newInputModel(password), nil},
-		"list":              {newListModel(ListConfig{Title: "Users", Description: "Who can log in", Items: items[:3]}), nil},
+		"list":              {newListModel(ListConfig{Title: "Users", Description: "Who can log in", Items: append([]string{"a-user-with-a-very-long-name-here"}, items[:3]...)}), nil},
 		"list-long":         {newListModel(ListConfig{Title: "Users", Items: items}), []tea.Msg{down, down}},
 		"list-empty":        {newListModel(ListConfig{Title: "Users"}), nil},
 		"info":              {newInfoModel(info), nil},
@@ -110,15 +189,6 @@ func TestSnapshots(t *testing.T) {
 		"progress-wait":     progress(4, tea.KeyMsg{Type: tea.KeyEnter}),
 		"progress-done":     progress(5, done),
 		"progress-long":     progress(40, done, up),
-	} {
-		t.Run(name, func(t *testing.T) {
-			var got strings.Builder
-			for _, size := range snapshotSizes {
-				fmt.Fprintf(&got, "== %dx%d\n%s\n", size.Width, size.Height, layout(s.view(size)))
-			}
-			got.WriteString("== styles\n" + styles(s.view(snapshotSizes[0])))
-			checkSnapshot(t, name, got.String())
-		})
 	}
 }
 
