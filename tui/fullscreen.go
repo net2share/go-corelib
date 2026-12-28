@@ -329,7 +329,7 @@ func (m menuModel) View() string {
 	}
 
 	help := helpStyle.Render("\n↑/↓: navigate • enter: select • q/esc: back")
-	header := wrapText(m.header, m.width-2)
+	header := ""
 	// render puts the options in the box, with the header, if any, above it.
 	render := func(options string) string {
 		box := boxStyle.Render(b.String() + options + help)
@@ -339,11 +339,12 @@ func (m menuModel) View() string {
 		return box
 	}
 
-	heights, total, tallest := make([]int, len(rows)), 0, 1
+	heights, total, need := make([]int, len(rows)), 0, 1
 	for i, row := range rows {
 		heights[i] = lipgloss.Height(row)
 		total += heights[i]
-		tallest = max(tallest, heights[i])
+		// An option needs room for itself and a mark for those above and below.
+		need = max(need, heights[i]+min(i, 1)+min(len(rows)-1-i, 1))
 	}
 	height := m.height
 	if height <= 0 {
@@ -351,13 +352,21 @@ func (m menuModel) View() string {
 	}
 	// room is how many lines are left for the options, without a footer.
 	room := func() int { return height - lipgloss.Height(render("")) }
-	// The options need the room more than the header does: at least one, and
-	// both marks.
-	if room() < tallest+2 {
-		header, _, _ = strings.Cut(m.header, "\n")
-		header = ansi.Truncate(header, m.width-2, "…")
+	if len(rows) == 2 && total <= room() { // both answers to a question
+		need = total
 	}
-	if room() < tallest+2 {
+	width := m.width
+	if width <= 0 {
+		width = 80 // not known
+	}
+	header = wrapText(m.header, width-2)
+	// The options need the room more than the header does: at least one, with
+	// its marks.
+	if room() < need {
+		header, _, _ = strings.Cut(m.header, "\n")
+		header = ansi.Truncate(header, width-2, "…")
+	}
+	if room() < need {
 		header = ""
 	}
 	footer := renderFooter(m.height)

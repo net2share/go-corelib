@@ -267,6 +267,28 @@ func TestWaitForEnter(t *testing.T) {
 	}
 }
 
+// The prompt must not erase what was printed before it, also without a newline
+// at its end.
+func TestWaitForEnterKeepsText(t *testing.T) {
+	f, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	defer func(old *os.File) { os.Stdout = old }(os.Stdout)
+	os.Stdout = f
+	fmt.Print("the last line")
+	pressKeys(t, WaitForEnter, enter)
+	got, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One newline before the prompt, which the test does not see, and one after.
+	if string(got) != "the last line\n\n" {
+		t.Errorf("printed %q", got)
+	}
+}
+
 func TestCopyKey(t *testing.T) {
 	f, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
 	if err != nil {
