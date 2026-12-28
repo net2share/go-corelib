@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.19](https://github.com/net2share/go-corelib/compare/v0.1.18...v0.1.19) (2026-12-28)
+
+
+### Bug Fixes
+
+* **tui:** accept Ctrl-H as Backspace ([#48](https://github.com/net2share/go-corelib/issues/48)) ([090e9bb](https://github.com/net2share/go-corelib/commit/090e9bbdb94c89713eb9c3cc4937b354aed376db))
+* **tui:** close "Press Enter" with the keys that close other screens ([#49](https://github.com/net2share/go-corelib/issues/49)) ([d92c887](https://github.com/net2share/go-corelib/commit/d92c887ddfca3606c4e1edf408c3084d619acb8f))
+* **tui:** fit the screens on small terminals ([#44](https://github.com/net2share/go-corelib/issues/44)) ([36b24b4](https://github.com/net2share/go-corelib/commit/36b24b4c9b0559d155a3b43da2435a583c4ef861))
+* **tui:** fix the keys that scroll far ([#47](https://github.com/net2share/go-corelib/issues/47)) ([2fccd7c](https://github.com/net2share/go-corelib/commit/2fccd7ce5042fb8bec451c9432bb02468f756c11))
+* **tui:** keep a menu's header when it fits ([#51](https://github.com/net2share/go-corelib/issues/51)) ([e9c7a14](https://github.com/net2share/go-corelib/commit/e9c7a14ec4c9b055d14d18ccfd507860b8ecdb1d))
+* **tui:** keep the hint gray after copying ([#45](https://github.com/net2share/go-corelib/issues/45)) ([606e3c5](https://github.com/net2share/go-corelib/commit/606e3c5723c87901f54df4682d4e2349fad32dce))
+* **tui:** show both answers to a question on small screens ([#50](https://github.com/net2share/go-corelib/issues/50)) ([d6a5153](https://github.com/net2share/go-corelib/commit/d6a51538347006f3346176046430697390d79253))
+
+
+### Documentation
+
+* add the MIT license ([#41](https://github.com/net2share/go-corelib/issues/41)) ([a6a701b](https://github.com/net2share/go-corelib/commit/a6a701bf9d8ab4994d70ad892b4b43a8024cdc91))
+
 ## [0.1.18](https://github.com/net2share/go-corelib/compare/v0.1.17...v0.1.18) (2026-12-23)
 
 
