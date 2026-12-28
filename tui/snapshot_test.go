@@ -89,6 +89,28 @@ func TestMenuKeepsWarning(t *testing.T) {
 	}
 }
 
+// The header must not make a menu higher than the terminal, also when the
+// cursor is on a long option, and it stays rather than the footer.
+func TestMenuHeaderRoom(t *testing.T) {
+	SetAppInfo("app", "v1", "")
+	defer ClearAppInfo()
+	cfg := MenuConfig{Header: "⚠ Cannot read the configuration", Title: "Menu", Description: strings.TrimSpace(strings.Repeat("text\n", 5)),
+		Options: []MenuOption{{Label: strings.Repeat("a long option ", 6)}, {Label: "B"}, {Label: "C"}, {Label: "D"}}}
+	for cursor := range cfg.Options {
+		cfg.Selected = cursor
+		for height := 20; height <= 34; height++ {
+			if h := lipgloss.Height(snapshot{model: newMenuModel(cfg)}.view(tea.WindowSizeMsg{Width: 40, Height: height})); h > height {
+				t.Errorf("option %d, height %d: %d lines", cursor, height, h)
+			}
+		}
+	}
+	cfg.Options = cfg.Options[1:]
+	cfg.Selected = 0
+	if view := (snapshot{model: newMenuModel(cfg)}).view(tea.WindowSizeMsg{Width: 40, Height: 20}); !strings.Contains(view, "Cannot read") || strings.Contains(view, "app v1") {
+		t.Errorf("the footer is shown instead of the warning:\n%s", view)
+	}
+}
+
 // TestScrollAfterResize checks that a window made larger near the end of the
 // text is filled, so the next key press moves it.
 func TestScrollAfterResize(t *testing.T) {

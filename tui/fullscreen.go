@@ -95,22 +95,16 @@ func createBoxStyle(width, termHeight int) lipgloss.Style {
 		Width(width)
 }
 
-// roomBeside is how many lines the screen has left beside content and footer.
-func roomBeside(content string, height int) int {
-	if height <= 0 {
-		height = 24 // not known
-	}
-	room := height - lipgloss.Height(content)
-	if renderFooter(height) != "" {
-		room -= 2
-	}
-	return room
-}
-
 // scrollRoom is how many of n lines fit on the screen in a box between head and
 // help, leaving two lines for the marks that say there are more if not all do.
 func scrollRoom(n int, head, help string, width, height int) int {
-	room := roomBeside(createBoxStyle(calcBoxWidth(width), height).Render(head+help), height)
+	if height <= 0 {
+		height = 24 // not known
+	}
+	room := height - lipgloss.Height(createBoxStyle(calcBoxWidth(width), height).Render(head+help))
+	if renderFooter(height) != "" {
+		room -= 2
+	}
 	if n > room {
 		room -= 2
 	}
@@ -155,11 +149,16 @@ func wrapIndented(style lipgloss.Style, s string, width, indent int) string {
 // centerWithFooter centers content on screen and adds footer if app info is
 // set and there is room for it.
 func centerWithFooter(content string, width, height int) string {
+	return center(content, renderFooter(height), width, height)
+}
+
+// center centers content on screen, above footer if there is one and room for
+// it.
+func center(content, footer string, width, height int) string {
 	if width <= 0 || height <= 0 {
 		return content
 	}
 
-	footer := renderFooter(height)
 	if footer != "" && lipgloss.Height(content) < height {
 		contentHeight := height - 2
 		centered := lipgloss.Place(width, contentHeight,
@@ -340,19 +339,32 @@ func (m menuModel) View() string {
 		return box
 	}
 
-	heights := make([]int, len(rows))
+	heights, total, tallest := make([]int, len(rows)), 0, 1
 	for i, row := range rows {
 		heights[i] = lipgloss.Height(row)
+		total += heights[i]
+		tallest = max(tallest, heights[i])
 	}
-	// The options need the room more than the header does.
-	if roomBeside(render(""), m.height) < 3 {
+	height := m.height
+	if height <= 0 {
+		height = 24 // not known
+	}
+	// room is how many lines are left for the options, without a footer.
+	room := func() int { return height - lipgloss.Height(render("")) }
+	// The options need the room more than the header does: at least one, and
+	// both marks.
+	if room() < tallest+2 {
 		header, _, _ = strings.Cut(m.header, "\n")
 		header = ansi.Truncate(header, m.width-2, "…")
 	}
-	if roomBeside(render(""), m.height) < 3 {
+	if room() < tallest+2 {
 		header = ""
 	}
-	start, end := visibleRows(heights, m.cursor, roomBeside(render(""), m.height))
+	footer := renderFooter(m.height)
+	if total > room() { // and more than the footer
+		footer = ""
+	}
+	start, end := visibleRows(heights, m.cursor, room())
 	var options strings.Builder
 	if start > 0 {
 		options.WriteString(descStyle.Render("  ↑ more above") + "\n")
@@ -364,32 +376,39 @@ func (m menuModel) View() string {
 		options.WriteString(descStyle.Render("  ↓ more below") + "\n")
 	}
 
-	return centerWithFooter(render(options.String()), m.width, m.height)
+	return center(render(options.String()), footer, m.width, m.height)
 }
 
 // visibleRows picks the rows [start, end) around cursor that fit in room
-// lines, given each row's height. If not all fit, it leaves two lines for the
-// marks that say there are more. The cursor's row is always included.
+// lines, given each row's height. Where rows are left out, a mark that says so
+// takes a line. The cursor's row is always included.
 func visibleRows(heights []int, cursor, room int) (start, end int) {
-	total := 0
-	for _, h := range heights {
-		total += h
-	}
-	if total <= room || cursor < 0 || cursor >= len(heights) {
+	if cursor < 0 || cursor >= len(heights) {
 		return 0, len(heights)
 	}
-	room -= 2 + heights[cursor]
+	lines := func(start, end int) int {
+		n := 0
+		for _, h := range heights[start:end] {
+			n += h
+		}
+		if start > 0 {
+			n++
+		}
+		if end < len(heights) {
+			n++
+		}
+		return n
+	}
 	start, end = cursor, cursor+1
+	room = max(room, lines(start, end)) // a row may take the place of its mark
 	for {
 		grown := false
-		if end < len(heights) && heights[end] <= room {
-			room -= heights[end]
+		if end < len(heights) && lines(start, end+1) <= room {
 			end++
 			grown = true
 		}
-		if start > 0 && heights[start-1] <= room {
+		if start > 0 && lines(start-1, end) <= room {
 			start--
-			room -= heights[start]
 			grown = true
 		}
 		if !grown {

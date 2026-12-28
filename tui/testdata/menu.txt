@@ -35,13 +35,14 @@
     │    ↑ more above              │
     │    Configured                │
     │  > ● one (a.example.com)     │
-    │    ↓ more below              │
+    │    ○ two (a-long-name.of-a-  │
+    │    long-domain.example.com)  │
+    │    Back                      │
     │                              │
     │  ↑/↓: navigate • enter:      │
     │  select • q/esc: back        │
     │                              │
     ╰──────────────────────────────╯
-   app v1.2.3 (2026-01-02T03:04:05Z)
 == 60x15
      Tunnels: 2/3 running | Mode: single | Active: one
 
@@ -54,7 +55,7 @@
     │  > ● one (a.example.com)                         │
     │    ○ two (a-long-name.of-a-long-                 │
     │    domain.example.com)                           │
-    │    ↓ more below                                  │
+    │    Back                                          │
     │                                                  │
     │  ↑/↓: navigate • enter: select • q/esc: back     │
     ╰──────────────────────────────────────────────────╯
