@@ -89,13 +89,15 @@ func TestMenuKeepsWarning(t *testing.T) {
 	}
 }
 
-// TestScrollAfterResize checks that a window made larger at the end of the
+// TestScrollAfterResize checks that a window made larger near the end of the
 // text is filled, so the next key press moves it.
 func TestScrollAfterResize(t *testing.T) {
-	for _, name := range []string{"list-long", "info-long"} {
-		m, _ := snapshots()[name].model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
-		m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	for _, name := range []string{"list-long", "info-long", "progress-long"} {
+		s := snapshots()[name]
+		m, _ := s.model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		for _, msg := range append(s.msgs, tea.KeyMsg{Type: tea.KeyEnd}, tea.KeyMsg{Type: tea.KeyUp}, tea.WindowSizeMsg{Width: 80, Height: 40}) {
+			m, _ = m.Update(msg)
+		}
 		got := m.View()
 		if m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd}); got != m.View() {
 			t.Errorf("%s: after the resize:\n%s\nat the end:\n%s", name, got, m.View())

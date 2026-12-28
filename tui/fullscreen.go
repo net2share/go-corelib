@@ -699,16 +699,9 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "end":
 			m.scroll = m.maxScroll()
 		case "pgup":
-			m.scroll -= 10
-			if m.scroll < 0 {
-				m.scroll = 0
-			}
+			m.scroll = max(m.scroll-m.visibleLineCount(len(m.lines())), 0)
 		case "pgdown":
-			m.scroll += 10
-			maxScroll := m.maxScroll()
-			if m.scroll > maxScroll {
-				m.scroll = maxScroll
-			}
+			m.scroll = min(m.scroll+m.visibleLineCount(len(m.lines())), m.maxScroll())
 		}
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -997,16 +990,9 @@ func (m infoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "end":
 			m.scroll = m.maxScroll()
 		case "pgup":
-			m.scroll -= 10
-			if m.scroll < 0 {
-				m.scroll = 0
-			}
+			m.scroll = max(m.scroll-m.visibleLineCount(len(m.lines())), 0)
 		case "pgdown":
-			m.scroll += 10
-			maxScroll := m.maxScroll()
-			if m.scroll > maxScroll {
-				m.scroll = maxScroll
-			}
+			m.scroll = min(m.scroll+m.visibleLineCount(len(m.lines())), m.maxScroll())
 		}
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -1171,14 +1157,12 @@ type progressViewModel struct {
 	msgCh        chan progressViewMsg
 	viewport     viewport.Model
 	ready        bool
-	autoScroll   bool
 }
 
 func newProgressViewModel(title string, msgCh chan progressViewMsg) progressViewModel {
 	return progressViewModel{
-		title:      title,
-		msgCh:      msgCh,
-		autoScroll: true,
+		title: title,
+		msgCh: msgCh,
 	}
 }
 
@@ -1251,8 +1235,9 @@ func (m progressViewModel) renderLine(line ProgressLine) string {
 	}
 }
 
-// updateViewportContent updates the viewport with the current lines.
-func (m *progressViewModel) updateViewportContent() {
+// updateViewportContent updates the viewport with the current lines. With
+// follow, it shows the last ones.
+func (m *progressViewModel) updateViewportContent(follow bool) {
 	var lines []string
 	for _, line := range m.lines {
 		lines = append(lines, m.renderLine(line))
@@ -1260,13 +1245,14 @@ func (m *progressViewModel) updateViewportContent() {
 	content := strings.Join(lines, "\n")
 	m.viewport.SetContent(content)
 
-	// Auto-scroll to bottom if enabled
-	if m.autoScroll {
+	// Leave no gap in a window that was made larger
+	if follow || m.viewport.PastBottom() {
 		m.viewport.GotoBottom()
 	}
 }
 
 func (m progressViewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	follow := m.viewport.AtBottom() // else the user has scrolled up
 	var cmd tea.Cmd
 	var cmds []tea.Cmd
 
@@ -1279,20 +1265,13 @@ func (m progressViewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			m.askedToClose = true
-		case "up", "k", "pgup":
-			m.autoScroll = false
-		case "down", "j", "pgdown":
-			// Re-enable auto-scroll if at bottom after this move
-			if m.viewport.AtBottom() {
-				m.autoScroll = true
-			}
 		case "home", "g":
-			m.autoScroll = false
+			m.viewport.GotoTop()
 		case "end", "G":
-			m.autoScroll = true
+			m.viewport.GotoBottom()
 		}
 
-		// Pass key events to viewport
+		// The viewport handles the other keys
 		m.viewport, cmd = m.viewport.Update(msg)
 		cmds = append(cmds, cmd)
 
@@ -1320,28 +1299,22 @@ func (m progressViewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.viewport.MouseWheelEnabled = true
 			m.viewport.MouseWheelDelta = 3
 			m.ready = true
-			m.updateViewportContent()
+			m.updateViewportContent(follow)
 		} else {
 			m.viewport.Width = vpWidth
 			m.viewport.Height = vpHeight
-			m.updateViewportContent() // re-wrap text for new width
+			m.updateViewportContent(follow) // re-wrap text for new width
 		}
 
 	case progressViewMsg:
 		if msg.done {
 			m.done = true
-			if m.ready && m.autoScroll {
-				m.viewport.GotoBottom()
-			}
 			return m, nil
 		}
 		if msg.line != nil {
 			m.lines = append(m.lines, *msg.line)
 			if m.ready {
-				m.updateViewportContent()
-				if m.autoScroll {
-					m.viewport.GotoBottom()
-				}
+				m.updateViewportContent(follow)
 			}
 		}
 		return m, m.waitForMsg
