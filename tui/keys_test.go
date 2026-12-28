@@ -248,21 +248,23 @@ func TestSessionKeys(t *testing.T) {
 
 func TestWaitForEnter(t *testing.T) {
 	hideStdout(t)
-	in, keys, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
+	for _, k := range []string{enter, "\n", " ", "q", esc, ctrlC, "\x04"} {
+		t.Run(fmt.Sprintf("%q", k), func(t *testing.T) {
+			kb, closed := keyboard(t), make(chan struct{})
+			go func() {
+				WaitForEnter()
+				close(closed)
+			}()
+			go func() {
+				for _, other := range []string{"x", up, home, "\x1b[200~q\x1b[201~"} {
+					_, _ = io.WriteString(kb, other)
+				}
+			}()
+			staysOpen(t, closed)
+			go func() { _, _ = io.WriteString(kb, k) }()
+			waitClosed(t, func() { <-closed })
+		})
 	}
-	defer func(old *os.File) { os.Stdin = old }(os.Stdin)
-	os.Stdin = in
-	closed := make(chan struct{})
-	go func() {
-		WaitForEnter()
-		close(closed)
-	}()
-	_, _ = keys.WriteString("x")
-	staysOpen(t, closed)
-	_, _ = keys.WriteString("\n")
-	waitClosed(t, func() { <-closed })
 }
 
 func TestCopyKey(t *testing.T) {
