@@ -378,6 +378,16 @@ type ConfirmConfig struct {
 
 // RunConfirm runs a full-screen confirmation dialog.
 func RunConfirm(cfg ConfirmConfig) (bool, error) {
+	result, err := RunMenu(confirmMenu(cfg))
+	if err != nil {
+		return false, err
+	}
+
+	return result == "yes", nil
+}
+
+// confirmMenu returns the menu that asks for the confirmation.
+func confirmMenu(cfg ConfirmConfig) MenuConfig {
 	if cfg.Affirmative == "" {
 		cfg.Affirmative = "Yes"
 	}
@@ -390,7 +400,7 @@ func RunConfirm(cfg ConfirmConfig) (bool, error) {
 		selected = 1
 	}
 
-	result, err := RunMenu(MenuConfig{
+	return MenuConfig{
 		Title:       cfg.Title,
 		Description: cfg.Description,
 		Options: []MenuOption{
@@ -398,12 +408,7 @@ func RunConfirm(cfg ConfirmConfig) (bool, error) {
 			{Label: cfg.Negative, Value: "no"},
 		},
 		Selected: selected,
-	})
-	if err != nil {
-		return false, err
 	}
-
-	return result == "yes", nil
 }
 
 // InputConfig configures an input dialog.
@@ -797,6 +802,12 @@ type AppMessage struct {
 
 // ShowMessage displays a message and waits for any key.
 func ShowMessage(msg AppMessage) error {
+	_, err := RunMenu(messageMenu(msg))
+	return err
+}
+
+// messageMenu returns the menu that shows the message.
+func messageMenu(msg AppMessage) MenuConfig {
 	style := lipgloss.NewStyle()
 	switch msg.Type {
 	case "success":
@@ -809,11 +820,10 @@ func ShowMessage(msg AppMessage) error {
 		style = style.Foreground(Theme.Info)
 	}
 
-	_, err := RunMenu(MenuConfig{
+	return MenuConfig{
 		Title:   style.Render(msg.Message),
 		Options: []MenuOption{{Label: "OK", Value: "ok"}},
-	})
-	return err
+	}
 }
 
 // ProgressConfig configures a progress display.
