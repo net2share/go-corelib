@@ -56,3 +56,48 @@ func TestProgressSaysItCannotBeCancelled(t *testing.T) {
 		t.Error("still shown when done")
 	}
 }
+
+// A mark must not take the line of the only option it stands for, so both
+// answers to a question are always shown.
+func TestQuestionShowsBothAnswers(t *testing.T) {
+	SetAppInfo("app", "v1", "")
+	defer ClearAppInfo()
+	for lines := 1; lines <= 14; lines++ {
+		for _, yes := range []bool{true, false} {
+			m := newMenuModel(confirmMenu(ConfirmConfig{Title: "Sure?", Description: strings.TrimSpace(strings.Repeat("text\n", lines)), Default: yes}))
+			for height := 8; height <= 40; height++ {
+				next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: height})
+				if view := next.View(); !strings.Contains(view, "Yes") || !strings.Contains(view, "No") {
+					t.Errorf("%d lines of text, height %d, default %v:\n%s", lines, height, yes, view)
+				}
+			}
+		}
+	}
+}
+
+// The footer is there if everything fits with it. It must not come and go
+// while the cursor moves.
+func TestMenuFooter(t *testing.T) {
+	SetAppInfo("app", "v1", "")
+	defer ClearAppInfo()
+	for n := 1; n <= 12; n++ {
+		var opts []MenuOption
+		for i := range n {
+			opts = append(opts, MenuOption{Label: strings.Repeat("word ", 1+i%3*5), Value: "x"})
+		}
+		for height := 20; height <= 40; height++ {
+			var m tea.Model = newMenuModel(MenuConfig{Title: "Title", Options: opts})
+			m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: height})
+			for range opts {
+				view := m.View()
+				all := !strings.Contains(view, " more ")
+				if footer := strings.Contains(view, "app v1"); footer && !all {
+					t.Errorf("%d options, height %d: a footer, but not every option:\n%s", n, height, view)
+				} else if all && !footer && lipgloss.Height(strings.TrimSpace(view)) < height-2 {
+					t.Errorf("%d options, height %d: no footer, although it fits:\n%s", n, height, view)
+				}
+				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+			}
+		}
+	}
+}

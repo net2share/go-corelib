@@ -4,6 +4,7 @@
     │  Pick a number                                                       │
     │                                                                      │
     │    ↑ more above                                                      │
+    │    line 14                                                           │
     │    line 15                                                           │
     │    line 16                                                           │
     │    line 17                                                           │
@@ -16,18 +17,19 @@
     │    line 24                                                           │
     │    line 25                                                           │
     │    line 26                                                           │
+    │    line 27                                                           │
     │    ↓ more below                                                      │
     │                                                                      │
     │  ↑/↓: navigate • enter: select • q/esc: back                         │
     │                                                                      │
     ╰──────────────────────────────────────────────────────────────────────╯
-                       app v1.2.3 (2026-01-02T03:04:05Z)
 == 40x20
     ╭──────────────────────────────╮
     │                              │
     │  Pick a number               │
     │                              │
     │    ↑ more above              │
+    │    line 16                   │
     │    line 17                   │
     │    line 18                   │
     │    line 19                   │
@@ -35,13 +37,13 @@
     │    line 21                   │
     │    line 22                   │
     │    line 23                   │
+    │    line 24                   │
     │    ↓ more below              │
     │                              │
     │  ↑/↓: navigate • enter:      │
     │  select • q/esc: back        │
     │                              │
     ╰──────────────────────────────╯
-   app v1.2.3 (2026-01-02T03:04:05Z)
 == 60x15
     ╭──────────────────────────────────────────────────╮
     │  Pick a number                                   │
@@ -64,6 +66,7 @@
               │  Pick a number                                                                           │
               │                                                                                          │
               │    ↑ more above                                                                          │
+              │    line 06                                                                               │
               │    line 07                                                                               │
               │    line 08                                                                               │
               │    line 09                                                                               │
@@ -92,17 +95,18 @@
               │    line 32                                                                               │
               │    line 33                                                                               │
               │    line 34                                                                               │
+              │    line 35                                                                               │
               │    ↓ more below                                                                          │
               │                                                                                          │
               │  ↑/↓: navigate • enter: select • q/esc: back                                             │
               │                                                                                          │
               ╰──────────────────────────────────────────────────────────────────────────────────────────╯
-                                           app v1.2.3 (2026-01-02T03:04:05Z)
 == styles
 gray: ╭──────────────────────────────────────────────────────────────────────╮
 gray: │
 bold cyan: Pick a number
 gray: ↑ more above
+light-gray: line 14
 light-gray: line 15
 light-gray: line 16
 light-gray: line 17
@@ -116,7 +120,7 @@ light-gray: line 23
 light-gray: line 24
 light-gray: line 25
 light-gray: line 26
+light-gray: line 27
 gray: ↓ more below
 gray: ↑/↓: navigate • enter: select • q/esc: back
 gray: ╰──────────────────────────────────────────────────────────────────────╯
-gray: app v1.2.3 (2026-01-02T03:04:05Z)
