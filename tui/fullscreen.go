@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -137,6 +138,49 @@ func viewHead(title, description string) string {
 		head += lipgloss.NewStyle().Foreground(Theme.Muted).Render(description) + "\n\n"
 	}
 	return head
+}
+
+// styleCodes are the colors and the like in a text.
+var styleCodes = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// wrapStyled is wrapText, with the colors of each line in the line itself, so
+// that lines can be left out.
+func wrapStyled(s string, width int) string {
+	lines, active := strings.Split(wrapText(s, width), "\n"), ""
+	for i, line := range lines {
+		lines[i] = active + line
+		for _, code := range styleCodes.FindAllString(line, -1) {
+			if active += code; code == "\x1b[0m" || code == "\x1b[m" {
+				active = ""
+			}
+		}
+		if active != "" {
+			lines[i] += "\x1b[0m"
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// shorten leaves out so many lines of s, but not all, with … in their place. They
+// are missing in the middle: a text begins with what it is about, and ends with
+// the consequence or the cause. With keepEnd, they are missing at the start.
+func shorten(s string, leaveOut int, keepEnd bool) string {
+	lines := strings.Split(s, "\n")
+	keep := max(len(lines)-leaveOut, 1)
+	switch {
+	case keep >= len(lines):
+		return s
+	case keep == 1 && keepEnd:
+		return "…" + ansi.TruncateLeft(lines[len(lines)-1], 1, "")
+	case keep == 1:
+		return ansi.Truncate(lines[0], max(lipgloss.Width(lines[0])-1, 0), "") + "…"
+	}
+	head := keep / 2
+	if keepEnd {
+		head = 0
+	}
+	tail := lines[len(lines)-(keep-1-head):]
+	return strings.Join(slices.Concat(lines[:head], []string{"…"}, tail), "\n")
 }
 
 // wrapIndented renders s wrapped, with all lines after the first indented.
@@ -306,8 +350,6 @@ func (m menuModel) render() (view string, start, end int) {
 		return "", 0, 0
 	}
 
-	var b strings.Builder
-
 	// Styles
 	descStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
@@ -325,7 +367,7 @@ func (m menuModel) render() (view string, start, end int) {
 	helpStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
 
-	b.WriteString(viewHead(m.config.Title, m.config.Description))
+	title, description := m.config.Title, m.config.Description
 
 	separatorStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
@@ -363,7 +405,7 @@ func (m menuModel) render() (view string, start, end int) {
 	header := ""
 	// box puts the options in the box, with the header, if any, above it.
 	box := func(options string) string {
-		s := boxStyle.Render(b.String() + options + help)
+		s := boxStyle.Render(viewHead(title, description) + options + help)
 		if header != "" {
 			s = lipgloss.NewStyle().Foreground(Theme.Muted).Align(lipgloss.Center).Render(header) + "\n\n" + s
 		}
@@ -402,6 +444,13 @@ func (m menuModel) render() (view string, start, end int) {
 	}
 	if room() < need {
 		header = ""
+	}
+	// At last, the text gets shorter, so that its title stays on the screen.
+	for _, text := range []*string{&description, &title} {
+		if room() < need && *text != "" {
+			*text = wrapStyled(*text, innerWidth)
+			*text = shorten(*text, need-room(), false)
+		}
 	}
 	footer := renderFooter(m.height)
 	if total > room() { // and more than the footer
@@ -649,8 +698,6 @@ func (m inputModel) View() string {
 		return ""
 	}
 
-	var b strings.Builder
-
 	// Styles
 	inputFieldStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
@@ -664,8 +711,6 @@ func (m inputModel) View() string {
 	helpStyle := lipgloss.NewStyle().
 		Foreground(Theme.Muted)
 
-	b.WriteString(viewHead(m.config.Title, m.config.Description))
-
 	// Input field
 	shown := m.value
 	if m.config.Password {
@@ -678,22 +723,63 @@ func (m inputModel) View() string {
 	} else {
 		// Show cursor
 		if m.cursor < len(shown) {
-			displayValue = string(shown[:m.cursor]) + "█" + string(shown[m.cursor+1:])
+			displayValue = string(shown[:m.cursor]) + cursorMark + string(shown[m.cursor+1:])
 		} else {
-			displayValue = string(shown) + "█"
+			displayValue = string(shown) + cursorMark
 		}
 	}
 
-	b.WriteString(inputFieldStyle.Render(displayValue))
-
-	// Help
-	b.WriteString(helpStyle.Render("\n\nenter: confirm • esc: cancel"))
-
 	// Create a box with the content left-aligned inside
-	boxWidth := calcBoxWidth(m.width)
-	box := createBoxStyle(boxWidth, m.height).Render(b.String())
+	boxStyle := createBoxStyle(calcBoxWidth(m.width), m.height)
+	description := m.config.Description
+	box := func() string {
+		return boxStyle.Render(viewHead(m.config.Title, description) + inputFieldStyle.Render(strings.ReplaceAll(displayValue, cursorMark, "█")) +
+			helpStyle.Render("\n\nenter: confirm • esc: cancel"))
+	}
+	height := m.height
+	if height <= 0 {
+		height = 24 // not known
+	}
+	over := func() int { return lipgloss.Height(box()) - height }
+	if over() > 0 {
+		boxStyle = boxStyle.Padding(0, 2)
+	}
+	if over() > 0 { // the field shows the lines around the cursor
+		displayValue = wrapText(displayValue, inputFieldStyle.GetWidth()-inputFieldStyle.GetHorizontalPadding())
+		displayValue = aroundCursor(displayValue, max(strings.Count(displayValue, "\n")+1-over(), 3))
+	}
+	if over() > 0 && description != "" {
+		description = wrapStyled(description, boxStyle.GetWidth()-boxStyle.GetHorizontalPadding())
+		description = shorten(description, over(), true) // the help goes first, and what is wrong with the value stays
+	}
+	if n := over(); n > 0 {
+		displayValue = aroundCursor(displayValue, max(strings.Count(displayValue, "\n")+1-n, 1))
+	}
 
-	return centerWithFooter(box, m.width, m.height)
+	return centerWithFooter(box(), m.width, m.height)
+}
+
+// cursorMark stands for the cursor in a value: a character for private use, which
+// is as wide as the cursor.
+const cursorMark = "\ue000"
+
+// aroundCursor keeps so many lines of a field's value: those at the cursor, with
+// … where there are more.
+func aroundCursor(value string, keep int) string {
+	lines := strings.Split(value, "\n")
+	if keep >= len(lines) {
+		return value
+	}
+	at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, cursorMark) })
+	start := min(max(at-keep/2, 0), len(lines)-keep)
+	shown := slices.Clone(lines[start : start+keep])
+	if start > 0 && at != start {
+		shown[0] = "…"
+	}
+	if end := start + keep; end < len(lines) && at != end-1 {
+		shown[keep-1] = "…"
+	}
+	return strings.Join(shown, "\n")
 }
 
 // RunInput runs a full-screen input dialog.
