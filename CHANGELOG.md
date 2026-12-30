@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.21](https://github.com/net2share/go-corelib/compare/v0.1.20...v0.1.21) (2026-12-30)
+
+
+### Bug Fixes
+
+* **tui:** keep the title on the screen when a text is too long ([#57](https://github.com/net2share/go-corelib/issues/57)) ([feb890d](https://github.com/net2share/go-corelib/commit/feb890d032c4aedacdf9028fb5795ac49cbbda6e))
+
 ## [0.1.20](https://github.com/net2share/go-corelib/compare/v0.1.19...v0.1.20) (2026-12-30)
 
 
