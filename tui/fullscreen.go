@@ -659,7 +659,7 @@ func RunInput(cfg InputConfig) (string, bool, error) {
 	}
 
 	result := finalModel.(inputModel)
-	if result.quitting {
+	if !result.done { // cancelled, or ended by a signal
 		return "", false, nil
 	}
 	return string(result.value), true, nil
@@ -1470,8 +1470,17 @@ func NewProgressView(title string) *ProgressView {
 
 // AddLine adds a line to the progress view.
 func (pv *ProgressView) AddLine(lineType ProgressLineType, message string) {
-	pv.msgCh <- progressViewMsg{
+	pv.send(progressViewMsg{
 		line: &ProgressLine{Type: lineType, Message: message},
+	})
+}
+
+// send drops the message if the view is closed, as after a signal that ends the
+// program: nobody would take it, and the work goes on.
+func (pv *ProgressView) send(msg progressViewMsg) {
+	select {
+	case pv.msgCh <- msg:
+	case <-pv.doneCh:
 	}
 }
 
@@ -1507,7 +1516,7 @@ func (pv *ProgressView) AddError(message string) {
 
 // Done signals completion and waits for user to dismiss.
 func (pv *ProgressView) Done() {
-	pv.msgCh <- progressViewMsg{done: true}
+	pv.send(progressViewMsg{done: true})
 	<-pv.doneCh
 }
 

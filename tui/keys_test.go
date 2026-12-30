@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -115,6 +117,61 @@ func TestInputKeys(t *testing.T) {
 				t.Errorf("got %q, %v, %v, want %q, %v", got, ok, err, tt.want, tt.ok)
 			}
 		})
+	}
+}
+
+// A signal that ends the program, such as one from a shutdown, is no answer.
+func TestInputEndedBySignal(t *testing.T) {
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM) // the test itself goes on
+	defer signal.Stop(sigs)
+	self, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kb, closed := keyboard(t), make(chan struct{})
+	var got string
+	var ok bool
+	go func() {
+		got, ok, err = RunInput(InputConfig{Value: "a"})
+		close(closed)
+	}()
+	if _, err := io.WriteString(kb, "b"); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 { // the first ones may come before the program listens
+		if err := self.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-closed:
+			if got != "" || ok || err != nil {
+				t.Errorf("got %q, %v, %v, want a cancelled field", got, ok, err)
+			}
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	t.Fatal("the screen is still open")
+}
+
+// Work that goes on after its page was closed must not wait for it.
+func TestProgressAfterClose(t *testing.T) {
+	keyboard(t)
+	pv := NewProgressView("Update")
+	pv.Dismiss()
+	ended := make(chan struct{})
+	go func() {
+		for range 300 {
+			pv.AddInfo("text")
+		}
+		pv.Done()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting for the page")
 	}
 }
 
