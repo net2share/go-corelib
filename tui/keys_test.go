@@ -26,6 +26,8 @@ const (
 	left      = "\x1b[D"
 	home      = "\x1b[H"
 	end       = "\x1b[F"
+	pgup      = "\x1b[5~"
+	pgdown    = "\x1b[6~"
 	del       = "\x1b[3~"
 	backspace = "\x7f"
 )
@@ -104,6 +106,9 @@ func TestInputKeys(t *testing.T) {
 		{"initial value kept", InputConfig{Value: "1232"}, keys{enter}, "1232", true},
 		{"initial value changed", InputConfig{Value: "1232"}, keys{backspace, "0", enter}, "1230", true},
 		{"placeholder is no value", InputConfig{Placeholder: "e.g. x"}, keys{enter}, "", true},
+		{"ctrl-u", InputConfig{Value: "abc"}, keys{left, "\x15", "x", enter}, "xc", true},
+		{"ctrl-w", InputConfig{Value: "one  two  three"}, keys{left, left, "\x17", "\x17", "x", enter}, "one  xee", true},
+		{"ctrl-w and ctrl-u when empty", InputConfig{Value: " "}, keys{"\x17", "\x17", "\x15", "a", enter}, "a", true},
 		{"password", InputConfig{Password: true}, keys{"p", "w", enter}, "pw", true},
 		{"esc", InputConfig{Value: "a"}, keys{"b", esc}, "", false},
 		{"ctrl-c", InputConfig{Value: "a"}, keys{"b", ctrlC}, "", false},
@@ -200,6 +205,8 @@ func TestMenuKeys(t *testing.T) {
 		{"j, k and space", cfg, keys{"j", "j", "k", " "}, "b"},
 		{"end", cfg, keys{end, enter}, "c"},
 		{"home", cfg, keys{down, down, home, enter}, "a"},
+		{"page down", cfg, keys{pgdown, pgdown, enter}, "c"},
+		{"page up", cfg, keys{end, pgup, pgup, enter}, "a"},
 		{"preselected", fromB, keys{enter}, "b"},
 		{"esc", cfg, keys{down, esc}, ""},
 		{"q", cfg, keys{down, "q"}, ""},
@@ -213,6 +220,44 @@ func TestMenuKeys(t *testing.T) {
 				t.Errorf("got %q, %v, want %q", got, err, tt.want)
 			}
 		})
+	}
+}
+
+// Every option is on the screen at some time while the user pages through a
+// menu, and the first and last ones are where it ends.
+func TestMenuPages(t *testing.T) {
+	var opts []MenuOption
+	for i := range 50 {
+		if i%7 == 3 {
+			opts = append(opts, MenuOption{Separator: true}, MenuOption{Separator: true, Label: "Title"})
+		}
+		opts = append(opts, MenuOption{Label: fmt.Sprintf("line %02d", i) + strings.Repeat(" and more text", i%4)})
+	}
+	for _, width := range []int{30, 80} {
+		for _, height := range []int{8, 14, 24, 45} {
+			var m tea.Model = newMenuModel(MenuConfig{Title: "Menu", Options: opts})
+			m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+			for _, dir := range []struct {
+				key tea.KeyType
+				end int
+			}{{tea.KeyPgDown, len(opts) - 1}, {tea.KeyPgUp, 0}} {
+				seen := map[string]bool{}
+				presses := 0
+				for last := -1; last != m.(menuModel).cursor && presses < 100; presses++ {
+					last = m.(menuModel).cursor
+					for _, f := range strings.Split(m.View(), "line ")[1:] {
+						seen[f[:2]] = true
+					}
+					m, _ = m.Update(tea.KeyMsg{Type: dir.key})
+				}
+				if at := m.(menuModel).cursor; at != dir.end || len(seen) != 50 {
+					t.Errorf("%dx%d, %v: ends at %d, %d options seen", width, height, dir.key, at, len(seen))
+				}
+				if height == 24 && presses > 9 {
+					t.Errorf("%d wide, %v: %d presses", width, dir.key, presses)
+				}
+			}
+		}
 	}
 }
 
