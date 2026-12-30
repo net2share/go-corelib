@@ -1,9 +1,9 @@
 == 80x24
     ╭──────────────────────────────────────────────────────────────────────╮
-    │                                                                      │
     │  Pick a number                                                       │
     │                                                                      │
     │    ↑ more above                                                      │
+    │    line 13                                                           │
     │    line 14                                                           │
     │    line 15                                                           │
     │    line 16                                                           │
@@ -18,54 +18,54 @@
     │    line 25                                                           │
     │    line 26                                                           │
     │    line 27                                                           │
+    │    line 28                                                           │
     │    ↓ more below                                                      │
     │                                                                      │
     │  ↑/↓: navigate • enter: select • q/esc: back                         │
-    │                                                                      │
     ╰──────────────────────────────────────────────────────────────────────╯
 == 40x20
-    ╭──────────────────────────────╮
-    │                              │
-    │  Pick a number               │
-    │                              │
-    │    ↑ more above              │
-    │    line 16                   │
-    │    line 17                   │
-    │    line 18                   │
-    │    line 19                   │
-    │  > line 20                   │
-    │    line 21                   │
-    │    line 22                   │
-    │    line 23                   │
-    │    line 24                   │
-    │    ↓ more below              │
-    │                              │
-    │  ↑/↓: navigate • enter:      │
-    │  select • q/esc: back        │
-    │                              │
-    ╰──────────────────────────────╯
+╭──────────────────────────────────────╮
+│  Pick a number                       │
+│                                      │
+│    ↑ more above                      │
+│    line 15                           │
+│    line 16                           │
+│    line 17                           │
+│    line 18                           │
+│    line 19                           │
+│  > line 20                           │
+│    line 21                           │
+│    line 22                           │
+│    line 23                           │
+│    line 24                           │
+│    line 25                           │
+│    ↓ more below                      │
+│                                      │
+│  ↑/↓: navigate • enter: select •     │
+│  q/esc: back                         │
+╰──────────────────────────────────────╯
 == 60x15
-    ╭──────────────────────────────────────────────────╮
-    │  Pick a number                                   │
-    │                                                  │
-    │    ↑ more above                                  │
-    │    line 17                                       │
-    │    line 18                                       │
-    │    line 19                                       │
-    │  > line 20                                       │
-    │    line 21                                       │
-    │    line 22                                       │
-    │    line 23                                       │
-    │    ↓ more below                                  │
-    │                                                  │
-    │  ↑/↓: navigate • enter: select • q/esc: back     │
-    ╰──────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────╮
+│  Pick a number                                           │
+│                                                          │
+│    ↑ more above                                          │
+│    line 17                                               │
+│    line 18                                               │
+│    line 19                                               │
+│  > line 20                                               │
+│    line 21                                               │
+│    line 22                                               │
+│    line 23                                               │
+│    ↓ more below                                          │
+│                                                          │
+│  ↑/↓: navigate • enter: select • q/esc: back             │
+╰──────────────────────────────────────────────────────────╯
 == 120x40
               ╭──────────────────────────────────────────────────────────────────────────────────────────╮
-              │                                                                                          │
               │  Pick a number                                                                           │
               │                                                                                          │
               │    ↑ more above                                                                          │
+              │    line 05                                                                               │
               │    line 06                                                                               │
               │    line 07                                                                               │
               │    line 08                                                                               │
@@ -96,16 +96,17 @@
               │    line 33                                                                               │
               │    line 34                                                                               │
               │    line 35                                                                               │
+              │    line 36                                                                               │
               │    ↓ more below                                                                          │
               │                                                                                          │
               │  ↑/↓: navigate • enter: select • q/esc: back                                             │
-              │                                                                                          │
               ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 == styles
 gray: ╭──────────────────────────────────────────────────────────────────────╮
 gray: │
 bold cyan: Pick a number
 gray: ↑ more above
+light-gray: line 13
 light-gray: line 14
 light-gray: line 15
 light-gray: line 16
@@ -121,6 +122,7 @@ light-gray: line 24
 light-gray: line 25
 light-gray: line 26
 light-gray: line 27
+light-gray: line 28
 gray: ↓ more below
 gray: ↑/↓: navigate • enter: select • q/esc: back
 gray: ╰──────────────────────────────────────────────────────────────────────╯

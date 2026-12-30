@@ -8,8 +8,8 @@
     │                                                                      │
     │  Status: ● Running                                                   │
     │  Private destinations: blocked for all users                         │
-    │  Public key: 0123456789abcdef0123456789abcdef0123456789abcdef0123    │
-    │              456789abcdef                                            │
+    │  Public key:                                                         │
+    │    0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  │
     │  0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef    │
     │                                                                      │
     │  Backends                                                            │
@@ -23,40 +23,40 @@
 
                        app v1.2.3 (2026-01-02T03:04:05Z)
 == 40x20
-    ╭──────────────────────────────╮
-    │                              │
-    │  Tunnel: one                 │
-    │                              │
-    │  How to connect              │
-    │                              │
-    │  ↑ more above                │
-    │  Backends                    │
-    │  socks        ✓ installed    │
-    │    SOCKS5 proxy              │
-    │  shadowsocks  [missing]      │
-    │    Encrypted proxy           │
-    │                              │
-    │  ↑/↓: scroll • Copied! •     │
-    │  enter/q/esc: close          │
-    │                              │
-    ╰──────────────────────────────╯
+╭──────────────────────────────────────╮
+│                                      │
+│  Tunnel: one                         │
+│                                      │
+│  How to connect                      │
+│                                      │
+│  ↑ more above                        │
+│  Backends                            │
+│  socks        ✓ installed  SOCKS5    │
+│    proxy                             │
+│  shadowsocks  [missing]              │
+│    Encrypted proxy                   │
+│                                      │
+│  ↑/↓: scroll • Copied! •             │
+│  enter/q/esc: close                  │
+│                                      │
+╰──────────────────────────────────────╯
 
    app v1.2.3 (2026-01-02T03:04:05Z)
 == 60x15
-    ╭──────────────────────────────────────────────────╮
-    │  Tunnel: one                                     │
-    │                                                  │
-    │  How to connect                                  │
-    │                                                  │
-    │  ↑ more above                                    │
-    │  cdef0123456789abcdef                            │
-    │                                                  │
-    │  Backends                                        │
-    │  socks        ✓ installed  SOCKS5 proxy          │
-    │  shadowsocks  [missing]    Encrypted proxy       │
-    │                                                  │
-    │  ↑/↓: scroll • Copied! • enter/q/esc: close      │
-    ╰──────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────╮
+│  Tunnel: one                                             │
+│                                                          │
+│  How to connect                                          │
+│                                                          │
+│  ↑ more above                                            │
+│  456789abcdef                                            │
+│                                                          │
+│  Backends                                                │
+│  socks        ✓ installed  SOCKS5 proxy                  │
+│  shadowsocks  [missing]    Encrypted proxy               │
+│                                                          │
+│  ↑/↓: scroll • Copied! • enter/q/esc: close              │
+╰──────────────────────────────────────────────────────────╯
 
 == 120x40
 
@@ -108,8 +108,6 @@ cyan: ● Running
 gray: Private destinations:
 cyan: blocked for all users
 gray: Public key:
-cyan: 0123456789abcdef0123456789abcdef0123456789abcdef0123
-cyan: 456789abcdef
 cyan: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 bold yellow: Backends
 cyan: socks        ✓ installed  SOCKS5 proxy
