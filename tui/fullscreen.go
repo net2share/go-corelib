@@ -76,10 +76,8 @@ func calcBoxWidth(termWidth int) int {
 	if termWidth <= 0 {
 		termWidth = 80 // not known
 	}
-	if termWidth < 100 {
-		return termWidth - 10
-	}
-	return 90
+	// Below 80 columns the margins go first, then the box gets narrower.
+	return min(max(termWidth-10, min(termWidth-2, 70)), 90)
 }
 
 // createBoxStyle creates a standard box style with rounded border.
@@ -189,6 +187,8 @@ type MenuConfig struct {
 	Description string
 	Options     []MenuOption
 	Selected    int // Initial selected index
+
+	message bool // shows only a text: there is nothing to select
 }
 
 // menuModel is the bubbletea model for full-screen menu.
@@ -328,15 +328,19 @@ func (m menuModel) View() string {
 		}
 	}
 
-	help := helpStyle.Render("\n↑/↓: navigate • enter: select • q/esc: back")
+	keys := "↑/↓: navigate • enter: select • q/esc: back"
+	if m.config.message {
+		keys = "enter/q/esc: close"
+	}
+	help := helpStyle.Render("\n" + keys)
 	header := ""
-	// render puts the options in the box, with the header, if any, above it.
-	render := func(options string) string {
-		box := boxStyle.Render(b.String() + options + help)
+	// box puts the options in the box, with the header, if any, above it.
+	box := func(options string) string {
+		s := boxStyle.Render(b.String() + options + help)
 		if header != "" {
-			box = lipgloss.NewStyle().Foreground(Theme.Muted).Align(lipgloss.Center).Render(header) + "\n\n" + box
+			s = lipgloss.NewStyle().Foreground(Theme.Muted).Align(lipgloss.Center).Render(header) + "\n\n" + s
 		}
-		return box
+		return s
 	}
 
 	heights, total, need := make([]int, len(rows)), 0, 1
@@ -351,7 +355,7 @@ func (m menuModel) View() string {
 		height = 24 // not known
 	}
 	// room is how many lines are left for the options, without a footer.
-	room := func() int { return height - lipgloss.Height(render("")) }
+	room := func() int { return height - lipgloss.Height(box("")) }
 	if len(rows) == 2 && total <= room() { // both answers to a question
 		need = total
 	}
@@ -360,6 +364,9 @@ func (m menuModel) View() string {
 		width = 80 // not known
 	}
 	header = wrapText(m.header, width-2)
+	if total > room() {
+		boxStyle = boxStyle.Padding(0, 2) // room for two more
+	}
 	// The options need the room more than the header does: at least one, with
 	// its marks.
 	if room() < need {
@@ -385,7 +392,7 @@ func (m menuModel) View() string {
 		options.WriteString(descStyle.Render("  ↓ more below") + "\n")
 	}
 
-	return center(render(options.String()), footer, m.width, m.height)
+	return center(box(options.String()), footer, m.width, m.height)
 }
 
 // visibleRows picks the rows [start, end) around cursor that fit in room
@@ -840,6 +847,7 @@ func messageMenu(msg AppMessage) MenuConfig {
 	return MenuConfig{
 		Title:   style.Render(msg.Message),
 		Options: []MenuOption{{Label: "OK", Value: "ok"}},
+		message: true,
 	}
 }
 
@@ -1091,8 +1099,10 @@ func (m infoModel) lines() []string {
 				prefix = keyStyle.Render(row.Key + ": ")
 				indent = lipgloss.Width(prefix)
 				width -= indent
-				if width < 10 && lipgloss.Width(value) > width {
-					prefix += "\n  " // too narrow beside the key
+				// Too narrow beside the key, or it would break a word, such
+				// as a key that the user wants to copy.
+				if width < 10 && lipgloss.Width(value) > width || longestWord(value) > width {
+					prefix += "\n  "
 					indent, width = 2, contentWidth
 				}
 			}
@@ -1211,6 +1221,15 @@ func wrapText(s string, width int) string {
 	return ansi.Hardwrap(ansi.Wrap(s, width, ""), width, true)
 }
 
+// longestWord returns the width of the longest word of s.
+func longestWord(s string) int {
+	longest := 0
+	for _, word := range strings.Fields(s) {
+		longest = max(longest, lipgloss.Width(word))
+	}
+	return longest
+}
+
 // renderLine renders a single progress line with appropriate styling.
 func (m progressViewModel) renderLine(line ProgressLine) string {
 	textStyle := lipgloss.NewStyle().Foreground(Theme.Text)
@@ -1318,8 +1337,8 @@ func (m progressViewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			vpHeight = min(m.height-12, 25)
 		}
 
-		// Viewport width (box - padding - border - scrollbar space)
-		vpWidth := boxWidth - 10
+		// Viewport width (box - padding - scrollbar and the space before it)
+		vpWidth := boxWidth - 6
 		m.vpWidth = vpWidth
 
 		if !m.ready {
@@ -1410,7 +1429,7 @@ func (m progressViewModel) View() string {
 		hasScrollbar := m.viewport.TotalLineCount() > m.viewport.Height
 		if hasScrollbar {
 			scrollbar := m.renderScrollbar()
-			content := lipgloss.JoinHorizontal(lipgloss.Top, m.viewport.View(), "  ", scrollbar)
+			content := lipgloss.JoinHorizontal(lipgloss.Top, m.viewport.View(), " ", scrollbar)
 			b.WriteString(content)
 		} else {
 			b.WriteString(m.viewport.View())

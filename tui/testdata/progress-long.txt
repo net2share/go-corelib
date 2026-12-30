@@ -4,18 +4,18 @@
     │                                                                      │
     │  Add tunnel                                                          │
     │                                                                      │
-    │  ℹ line 31                                                     │     │
-    │  ✓ line 32                                                     │     │
-    │  ✓ line 33                                                     │     │
-    │  ⚠ line 34                                                     │     │
-    │  ✗ line 35                                                     │     │
-    │    0123456789abcdef0123456789abcdef0123456789abcdef0123456789  │     │
-    │    abcdef                                                      │     │
-    │  line 36                                                       │     │
-    │  0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab  │     │
-    │  cdef                                                          █     │
-    │  ℹ line 37                                                     █     │
-    │  ✓ line 38                                                     │     │
+    │  0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef │  │
+    │  ℹ line 31                                                        │  │
+    │  ✓ line 32                                                        │  │
+    │  ✓ line 33                                                        │  │
+    │  ⚠ line 34                                                        │  │
+    │  ✗ line 35                                                        │  │
+    │    0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd │  │
+    │    ef                                                             │  │
+    │  line 36                                                          │  │
+    │  0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef █  │
+    │  ℹ line 37                                                        █  │
+    │  ✓ line 38                                                        │  │
     │                                                                      │
     │  ↑/↓: scroll • enter/q/esc: close                                    │
     │                                                                      │
@@ -23,40 +23,40 @@
 
                        app v1.2.3 (2026-01-02T03:04:05Z)
 == 40x20
-    ╭──────────────────────────────╮
-    │                              │
-    │  Add tunnel                  │
-    │                              │
-    │    6789abcdef          │     │
-    │  line 36               │     │
-    │  0123456789abcdef0123  │     │
-    │  456789abcdef01234567  │     │
-    │  89abcdef0123456789ab  │     │
-    │  cdef                  │     │
-    │  ℹ line 37             █     │
-    │  ✓ line 38             │     │
-    │                              │
-    │  ↑/↓: scroll • enter/q/esc:  │
-    │  close                       │
-    │                              │
-    ╰──────────────────────────────╯
+
+╭──────────────────────────────────────╮
+│                                      │
+│  Add tunnel                          │
+│                                      │
+│    0123456789abcdef0123456789abcd │  │
+│    ef0123456789abcdef0123456789ab │  │
+│    cdef                           │  │
+│  line 36                          │  │
+│  0123456789abcdef0123456789abcdef │  │
+│  0123456789abcdef0123456789abcdef │  │
+│  ℹ line 37                        █  │
+│  ✓ line 38                        │  │
+│                                      │
+│  ↑/↓: scroll • enter/q/esc: close    │
+│                                      │
+╰──────────────────────────────────────╯
 
    app v1.2.3 (2026-01-02T03:04:05Z)
 == 60x15
 
-    ╭──────────────────────────────────────────────────╮
-    │  Add tunnel                                      │
-    │                                                  │
-    │    0123456789abcdef0123456789abcdef012345  │     │
-    │    6789abcdef0123456789abcdef              │     │
-    │  line 36                                   │     │
-    │  0123456789abcdef0123456789abcdef01234567  │     │
-    │  89abcdef0123456789abcdef                  │     │
-    │  ℹ line 37                                 █     │
-    │  ✓ line 38                                 │     │
-    │                                                  │
-    │  ↑/↓: scroll • enter/q/esc: close                │
-    ╰──────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────╮
+│  Add tunnel                                              │
+│                                                          │
+│    0123456789abcdef0123456789abcdef0123456789abcdef01 │  │
+│    23456789abcdef                                     │  │
+│  line 36                                              │  │
+│  0123456789abcdef0123456789abcdef0123456789abcdef0123 │  │
+│  456789abcdef                                         │  │
+│  ℹ line 37                                            █  │
+│  ✓ line 38                                            │  │
+│                                                          │
+│  ↑/↓: scroll • enter/q/esc: close                        │
+╰──────────────────────────────────────────────────────────╯
 
 == 120x40
 
@@ -65,31 +65,31 @@
               │                                                                                          │
               │  Add tunnel                                                                              │
               │                                                                                          │
-              │  ✓ line 14                                                                         │     │
-              │  ✓ line 15                                                                         │     │
-              │  ⚠ line 16                                                                         │     │
-              │  ✗ line 17 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef        │     │
-              │  line 18 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef          │     │
-              │  ℹ line 19                                                                         │     │
-              │  ✓ line 20                                                                         │     │
-              │  ✓ line 21                                                                         │     │
-              │  ⚠ line 22                                                                         │     │
-              │  ✗ line 23 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef        █     │
-              │  line 24 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef          █     │
-              │  ℹ line 25                                                                         █     │
-              │  ✓ line 26                                                                         █     │
-              │  ✓ line 27                                                                         █     │
-              │  ⚠ line 28                                                                         █     │
-              │  ✗ line 29 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef        █     │
-              │  line 30 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef          █     │
-              │  ℹ line 31                                                                         █     │
-              │  ✓ line 32                                                                         █     │
-              │  ✓ line 33                                                                         █     │
-              │  ⚠ line 34                                                                         █     │
-              │  ✗ line 35 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef        █     │
-              │  line 36 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef          █     │
-              │  ℹ line 37                                                                         █     │
-              │  ✓ line 38                                                                         │     │
+              │  ✓ line 14                                                                            │  │
+              │  ✓ line 15                                                                            │  │
+              │  ⚠ line 16                                                                            │  │
+              │  ✗ line 17 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef           │  │
+              │  line 18 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef             │  │
+              │  ℹ line 19                                                                            │  │
+              │  ✓ line 20                                                                            │  │
+              │  ✓ line 21                                                                            │  │
+              │  ⚠ line 22                                                                            │  │
+              │  ✗ line 23 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef           █  │
+              │  line 24 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef             █  │
+              │  ℹ line 25                                                                            █  │
+              │  ✓ line 26                                                                            █  │
+              │  ✓ line 27                                                                            █  │
+              │  ⚠ line 28                                                                            █  │
+              │  ✗ line 29 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef           █  │
+              │  line 30 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef             █  │
+              │  ℹ line 31                                                                            █  │
+              │  ✓ line 32                                                                            █  │
+              │  ✓ line 33                                                                            █  │
+              │  ⚠ line 34                                                                            █  │
+              │  ✗ line 35 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef           █  │
+              │  line 36 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef             █  │
+              │  ℹ line 37                                                                            █  │
+              │  ✓ line 38                                                                            │  │
               │                                                                                          │
               │  ↑/↓: scroll • enter/q/esc: close                                                        │
               │                                                                                          │
@@ -102,17 +102,16 @@
 gray: ╭──────────────────────────────────────────────────────────────────────╮
 gray: │
 bold cyan: Add tunnel
-blue: ℹ line 31
+light-gray: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 dark-gray: │
+blue: ℹ line 31
 green: ✓ line 32
 bold green: ✓ line 33
 yellow: ⚠ line 34
 red: ✗ line 35
-red: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789
-red: abcdef
+red: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
+red: ef
 light-gray: line 36
-light-gray: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab
-light-gray: cdef
 cyan: █
 blue: ℹ line 37
 green: ✓ line 38

@@ -84,3 +84,18 @@ func TestMenuHeaderLongAnswers(t *testing.T) {
 		t.Errorf("%d lines:\n%s", lipgloss.Height(v), v)
 	}
 }
+
+// On a standard terminal, a menu of twelve lines and a notice of two fit.
+func TestMenuWithNoticeFits(t *testing.T) {
+	SetAppInfo("app", "v1", "")
+	defer ClearAppInfo()
+	cfg := MenuConfig{Header: "Tunnels: 1 | Running: 1", Title: "Menu", Description: "⚠ The first line\nThe second line"}
+	for i := range 12 {
+		cfg.Options = append(cfg.Options, MenuOption{Label: string(rune('A' + i))})
+	}
+	m := newMenuModel(cfg)
+	m.width, m.height = 80, 24
+	if v := m.View(); strings.Contains(v, " more ") || !strings.Contains(v, cfg.Header) || lipgloss.Height(v) > 24 {
+		t.Errorf("%d lines:\n%s", lipgloss.Height(v), v)
+	}
+}

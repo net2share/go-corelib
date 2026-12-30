@@ -57,6 +57,19 @@ func TestProgressSaysItCannotBeCancelled(t *testing.T) {
 	}
 }
 
+// The keys that a screen names are those it needs.
+func TestMessageNamesItsKeys(t *testing.T) {
+	message := newMenuModel(messageMenu(AppMessage{Type: "info", Message: "Saved"})).View()
+	if strings.Contains(message, "navigate") || !strings.Contains(message, "enter/q/esc: close") {
+		t.Errorf("a message:\n%s", message)
+	}
+	// Here enter and esc differ, although there is only one option.
+	menu := newMenuModel(MenuConfig{Options: []MenuOption{{Label: "A"}}}).View()
+	if !strings.Contains(menu, "enter: select • q/esc: back") {
+		t.Errorf("a menu:\n%s", menu)
+	}
+}
+
 // A mark must not take the line of the only option it stands for, so both
 // answers to a question are always shown.
 func TestQuestionShowsBothAnswers(t *testing.T) {
