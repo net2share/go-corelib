@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.20](https://github.com/net2share/go-corelib/compare/v0.1.19...v0.1.20) (2026-12-30)
+
+
+### Features
+
+* **tui:** page keys in menus, Ctrl-U and Ctrl-W in text fields ([#56](https://github.com/net2share/go-corelib/issues/56)) ([a7b3b39](https://github.com/net2share/go-corelib/commit/a7b3b390eb438d084a86bb035854adba341652f8))
+
+
+### Bug Fixes
+
+* **tui:** do not take a signal as an answer ([#52](https://github.com/net2share/go-corelib/issues/52)) ([ead9249](https://github.com/net2share/go-corelib/commit/ead92493566ff0b7a672a16f3779f23d98ae41ec))
+* **tui:** use the room of small terminals ([#53](https://github.com/net2share/go-corelib/issues/53)) ([f1476b7](https://github.com/net2share/go-corelib/commit/f1476b7df62c3b5aeff6e5fc18f4220ddb611c34))
+
 ## [0.1.19](https://github.com/net2share/go-corelib/compare/v0.1.18...v0.1.19) (2026-12-28)
 
 
