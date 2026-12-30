@@ -241,6 +241,23 @@ func (m menuModel) nextSelectable(from, direction int) int {
 	return from
 }
 
+// page returns the cursor's place one screen further in the given direction,
+// or a little less, so that no option between the two screens is left out.
+func (m menuModel) page(direction int) int {
+	from := m.cursor
+	_, start, end := m.render()
+	for {
+		at := m.cursor
+		m.cursor = m.nextSelectable(at, direction)
+		if (m.cursor-at)*direction <= 0 { // at the first or last option
+			return at
+		}
+		if _, s, e := m.render(); (s > end || e < start) && at != from {
+			return at
+		}
+	}
+}
+
 func (m menuModel) Init() tea.Cmd {
 	return nil
 }
@@ -266,6 +283,10 @@ func (m menuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = m.nextSelectable(-1, 1)
 		case "end":
 			m.cursor = m.nextSelectable(len(m.config.Options), -1)
+		case "pgup":
+			m.cursor = m.page(-1)
+		case "pgdown":
+			m.cursor = m.page(1)
 		}
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -275,8 +296,14 @@ func (m menuModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m menuModel) View() string {
+	view, _, _ := m.render()
+	return view
+}
+
+// render returns the screen and which options are on it: [start, end).
+func (m menuModel) render() (view string, start, end int) {
 	if m.quitting {
-		return ""
+		return "", 0, 0
 	}
 
 	var b strings.Builder
@@ -380,7 +407,7 @@ func (m menuModel) View() string {
 	if total > room() { // and more than the footer
 		footer = ""
 	}
-	start, end := visibleRows(heights, m.cursor, room())
+	start, end = visibleRows(heights, m.cursor, room())
 	var options strings.Builder
 	if start > 0 {
 		options.WriteString(descStyle.Render("  ↑ more above") + "\n")
@@ -392,7 +419,7 @@ func (m menuModel) View() string {
 		options.WriteString(descStyle.Render("  ↓ more below") + "\n")
 	}
 
-	return center(box(options.String()), footer, m.width, m.height)
+	return center(box(options.String()), footer, m.width, m.height), start, end
 }
 
 // visibleRows picks the rows [start, end) around cursor that fit in room
@@ -558,10 +585,18 @@ func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.done = true
 			return m, tea.Quit
 		case "backspace", "ctrl+h": // what a terminal sends depends on its settings
-			if m.cursor > 0 {
-				m.value = slices.Concat(m.value[:m.cursor-1], m.value[m.cursor:])
-				m.cursor--
+			m.deleteFrom(m.cursor - 1)
+		case "ctrl+u":
+			m.deleteFrom(0)
+		case "ctrl+w": // the word before the cursor
+			start := m.cursor
+			for start > 0 && unicode.IsSpace(m.value[start-1]) {
+				start--
 			}
+			for start > 0 && !unicode.IsSpace(m.value[start-1]) {
+				start--
+			}
+			m.deleteFrom(start)
 		case "delete":
 			if m.cursor < len(m.value) {
 				m.value = slices.Concat(m.value[:m.cursor], m.value[m.cursor+1:])
@@ -584,6 +619,13 @@ func (m inputModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 	}
 	return m, nil
+}
+
+// deleteFrom deletes what is between start and the cursor.
+func (m *inputModel) deleteFrom(start int) {
+	start = max(start, 0)
+	m.value = slices.Concat(m.value[:start], m.value[m.cursor:])
+	m.cursor = start
 }
 
 // typedRunes returns the text a key press types: nil if it is not text (a
